@@ -1,8 +1,7 @@
-# Migración RF-001
+# Migraciones de registro, sesiones y gestión de cuentas
 
 `001_ciudadanos.up.sql` es la primera versión del esquema. Se aplica una sola vez
-en una base PostgreSQL vacía; no existe una versión de esquema previa soportada
-en `develop`. No modifica tablas preexistentes con otros nombres. No usa
+en una base PostgreSQL vacía. No modifica tablas preexistentes con otros nombres. No usa
 `IF NOT EXISTS`: una instalación incompatible falla y revierte la transacción.
 
 Configura `DATABASE_URL` en el entorno del backend y aplica con un cliente
@@ -11,7 +10,30 @@ PostgreSQL autorizado (sin escribir contraseñas en el historial):
 ```powershell
 $env:PGDATABASE = $env:DATABASE_URL
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/001_ciudadanos.up.sql
+psql -X -v ON_ERROR_STOP=1 -f backend/migrations/002_sesiones_usuario.up.sql
+psql -X -v ON_ERROR_STOP=1 -f backend/migrations/003_gestion_cuentas.up.sql
 ```
+
+En una base con `001` aplicada, ejecuta las migraciones pendientes en orden
+tras verificar el respaldo. `002` amplía los roles permitidos y añade sesiones
+opacas, preservando las filas de ciudadanos y su auditoría. La API pública
+sigue asignando el rol ciudadano por defecto. Las cuentas QA con otros roles
+se crean en la base desechable de pruebas.
+
+`003` añade `auditoria_cuentas` para registrar el actor, la cuenta, la
+operación y la fecha en altas, ediciones, activaciones y desactivaciones
+administrativas. También admite `desactivada` como motivo de revocación
+de sesión. Conserva las cuentas, sesiones y eventos de registro anteriores.
+Aplica `003_gestion_cuentas.down.sql` antes de revertir `002`. Si existen
+eventos administrativos o sesiones revocadas por desactivación, la reversión
+de `003` se detiene y preserva el historial. Para volver a una versión
+anterior en ese caso, sigue un plan de recuperación aprobado.
+
+La reversión `002_sesiones_usuario.down.sql` elimina las sesiones y restaura
+la restricción de roles de `001`. Si existen cuentas con roles distintos de
+ciudadano, el SQL falla dentro de la transacción y preserva los datos. En ese
+caso se debe resolver la vuelta de versión con un plan de recuperación
+aprobado para esas cuentas.
 
 El backend utiliza psycopg 3. La restricción única del correo normalizado resuelve
 también registros concurrentes; la creación del ciudadano y de su auditoría

@@ -1,22 +1,17 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { apiUrl } from './api'
+import Accounts from './Accounts'
+import Login from './Login'
 import './App.css'
 
 type Fields = { nombre: string; correo: string; contrasena: string; confirmacion: string }
 type Errors = Partial<Record<keyof Fields, string>>
 const empty: Fields = { nombre: '', correo: '', contrasena: '', confirmacion: '' }
 
-function registrationUrl() {
-  const base = import.meta.env.VITE_API_URL?.trim() || (import.meta.env.DEV ? 'http://localhost:8000' : '')
-  if (!base) throw new Error('configuration')
-  const url = new URL(base)
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (url.username || url.password || url.search || url.hash ||
-    (url.protocol !== 'https:' && !(import.meta.env.DEV && local && url.protocol === 'http:'))) throw new Error('configuration')
-  return `${base.replace(/\/+$/, '')}/api/v1/ciudadanos`
-}
-
 function App() {
+  const view = new URLSearchParams(window.location.search).get('vista')
+  const signingIn = view === 'ingresar'
   const [fields, setFields] = useState<Fields>(empty)
   const [errors, setErrors] = useState<Errors>({})
   const [pending, setPending] = useState(false)
@@ -39,9 +34,11 @@ function App() {
     const nextErrors: Errors = {}
     const nombre = fields.nombre.trim()
     const correo = fields.correo.trim().toLowerCase()
-    if (nombre.length < 2 || nombre.length > 120) nextErrors.nombre = 'Escribe un nombre de 2 a 120 caracteres.'
+    const nombreLength = [...nombre].length
+    const contrasenaLength = [...fields.contrasena].length
+    if (nombreLength < 2 || nombreLength > 120) nextErrors.nombre = 'Escribe un nombre de 2 a 120 caracteres.'
     if (correo.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) nextErrors.correo = 'Escribe un correo válido, como persona@ejemplo.com.'
-    if (fields.contrasena.length < 12 || fields.contrasena.length > 128) nextErrors.contrasena = 'Usa una contraseña de 12 a 128 caracteres.'
+    if (contrasenaLength < 12 || contrasenaLength > 128) nextErrors.contrasena = 'Usa una contraseña de 12 a 128 caracteres.'
     if (!fields.confirmacion || fields.confirmacion !== fields.contrasena) nextErrors.confirmacion = 'Las contraseñas deben coincidir.'
     if (Object.keys(nextErrors).length) {
       showError('Revisa los campos indicados para continuar.', nextErrors)
@@ -54,7 +51,7 @@ function App() {
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 15000)
     try {
-      const response = await fetch(registrationUrl(), {
+      const response = await fetch(apiUrl('/api/v1/ciudadanos'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nombre, correo, contrasena: fields.contrasena }), signal: controller.signal,
       })
@@ -89,6 +86,8 @@ function App() {
   }
 
   const labels: Record<keyof Fields, string> = { nombre: 'Nombre completo', correo: 'Correo electrónico', contrasena: 'Contraseña', confirmacion: 'Confirma tu contraseña' }
+  if (view === 'cuentas') return <Accounts />
+
   return (
     <>
       <a className="skip-link" href="#contenido">Ir al contenido</a>
@@ -118,7 +117,7 @@ function App() {
           </div>
           <small>Sistema de Gestión de Incidencias en Pereira</small>
         </section>
-        <section className="form-panel" aria-labelledby={success ? 'success-title' : 'form-title'}>
+        {signingIn ? <Login /> : <section className="form-panel" aria-labelledby={success ? 'success-title' : 'form-title'}>
           {success ? <div className="success-panel" role="status">
             <p className="eyebrow">Registro completado</p>
             <h2 id="success-title" ref={successHeading} tabIndex={-1}>Tu cuenta fue creada</h2>
@@ -135,7 +134,7 @@ function App() {
                 {(Object.keys(labels) as (keyof Fields)[]).map((field) => <div className="field" key={field}>
                   <label htmlFor={field}>{labels[field]} <span aria-hidden="true">*</span></label>
                   <div className={field === 'contrasena' ? 'password-row' : undefined}>
-                  <input id={field} name={field} type={field === 'nombre' ? 'text' : field === 'correo' ? 'email' : field === 'contrasena' && passwordVisible ? 'text' : 'password'} autoComplete={field === 'nombre' ? 'name' : field === 'correo' ? 'email' : 'new-password'} autoCapitalize={field === 'correo' ? 'none' : undefined} spellCheck={false} required maxLength={field === 'nombre' ? 120 : field === 'correo' ? 254 : 128} value={fields[field]} onChange={(e) => update(field, e.target.value)} aria-invalid={Boolean(errors[field])} aria-describedby={[field === 'contrasena' ? 'password-help' : '', errors[field] ? `${field}-error` : ''].filter(Boolean).join(' ') || undefined} />
+                  <input id={field} name={field} type={field === 'nombre' ? 'text' : field === 'correo' ? 'email' : field === 'contrasena' && passwordVisible ? 'text' : 'password'} autoComplete={field === 'nombre' ? 'name' : field === 'correo' ? 'email' : 'new-password'} autoCapitalize={field === 'correo' ? 'none' : undefined} spellCheck={false} required maxLength={field === 'correo' ? 254 : undefined} value={fields[field]} onChange={(e) => update(field, e.target.value)} aria-invalid={Boolean(errors[field])} aria-describedby={[field === 'contrasena' ? 'password-help' : '', errors[field] ? `${field}-error` : ''].filter(Boolean).join(' ') || undefined} />
                   {field === 'contrasena' && <button type="button" className="password-toggle" aria-controls="contrasena" aria-label={passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'} aria-pressed={passwordVisible} onClick={() => setPasswordVisible((visible) => !visible)}>{passwordVisible ? 'Ocultar' : 'Mostrar'}</button>}
                   </div>
                   {field === 'contrasena' && <p className="field-help" id="password-help">Entre 12 y 128 caracteres. Los espacios también cuentan.</p>}
@@ -146,8 +145,9 @@ function App() {
               <p className="request-status" role="status">{pending ? 'Estamos enviando tu registro. Espera un momento.' : ''}</p>
             </form>
           </>}
+          <p className="auth-navigation"><a href="?vista=ingresar">Ya tengo una cuenta</a></p>
           <p className="demo-note">Entorno académico. Utiliza únicamente datos ficticios.</p>
-        </section>
+        </section>}
       </main>
     </>
   )

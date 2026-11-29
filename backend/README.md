@@ -1,7 +1,11 @@
 # API central de SGIP
 
-RF-001: registro ciudadano para UIW-01 y UIM-01. La autenticación (RF-002)
-corresponde a otra entrega; el registro no abre una sesión.
+RF-001 cubre el registro ciudadano para UIW-01 y UIM-01. El alta termina sin
+abrir sesión. RF-002 cubre el ingreso y cierre de sesión en la API central.
+Consulta el [contrato de autenticación](../docs/contrato-rf-002.md).
+La administración web de cuentas usa `/api/v1/administracion/cuentas`.
+El [contrato de gestión de cuentas](../docs/contrato-gestion-cuentas.md)
+describe los permisos, las operaciones y su auditoría.
 
 ## Entorno local
 
@@ -25,9 +29,12 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Crea `sgip_dev` una vez en una instancia de desarrollo y aplica la
-[migración inicial](migrations/README.md). Ajusta el puerto y el nombre del rol a
-los valores de tu instancia. Usa datos ficticios en esa base.
+Crea `sgip_dev` una vez en una instancia de desarrollo y aplica las
+[migraciones en orden](migrations/README.md) (`001`, `002` y `003`) antes de
+iniciar la API. Ajusta el puerto y el nombre del rol a los valores de tu
+instancia. Usa únicamente una base de pruebas con datos ficticios. Las
+dependencias directas están fijadas; el entorno local no modifica paquetes
+globales.
 
 ```powershell
 $sgipPgPort = 5432
@@ -38,7 +45,11 @@ $env:DATABASE_URL = "postgresql://${sgipUriRole}@127.0.0.1:${sgipPgPort}/sgip_de
 createdb -h 127.0.0.1 -p $sgipPgPort -U $sgipPgRole -w --maintenance-db=postgres --template=template0 sgip_dev
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear sgip_dev.' }
 psql -X -w -v ON_ERROR_STOP=1 --dbname $env:DATABASE_URL -f migrations/001_ciudadanos.up.sql
-if ($LASTEXITCODE -ne 0) { throw 'No se pudo aplicar la migración inicial.' }
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo aplicar la migración 001.' }
+psql -X -w -v ON_ERROR_STOP=1 --dbname $env:DATABASE_URL -f migrations/002_sesiones_usuario.up.sql
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo aplicar la migración 002.' }
+psql -X -w -v ON_ERROR_STOP=1 --dbname $env:DATABASE_URL -f migrations/003_gestion_cuentas.up.sql
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo aplicar la migración 003.' }
 ```
 
 Para volver a iniciar la API, configura `DATABASE_URL` con la base de desarrollo
@@ -84,10 +95,11 @@ latencias reales se verifican en el entorno desplegado.
 
 ## Pruebas con PostgreSQL nativo
 
-Ejecuta la suite en una base vacía y desechable. La fixture aplica y revierte
-la migración `001` en cada prueba que necesita PostgreSQL. Configura
-`TEST_DATABASE_URL` con la base exclusiva de esa ejecución. Si la variable
-falta, pytest omite las pruebas que requieren la base.
+Desde `backend/`, ejecuta la suite en una base vacía y desechable con
+`TEST_DATABASE_URL`. Las fixtures aplican las migraciones necesarias y limpian
+el esquema. Las claves de canal de las pruebas se establecen en la fixture y
+corresponden solo a datos ficticios. Si la variable falta, pytest omite las
+pruebas que requieren la base.
 
 ```powershell
 $sgipPgPort = 5432
@@ -114,3 +126,9 @@ try {
 una misma contraseña produce valores distintos y que el hash difiere del
 texto plano. El manejo de errores sigue la [documentación de
 FastAPI](https://fastapi.tiangolo.com/tutorial/handling-errors/).
+
+El flujo ciudadano web usa un origen autorizado en `CORS_ORIGINS`. En
+desarrollo de navegador, usar el mismo hostname para Vite o Expo web y la
+API, por ejemplo `127.0.0.1` en ambos, para conservar el mismo sitio a
+través de puertos distintos. El cliente nativo usa SecureStore. La
+validación del canal para roles restringidos está limitada al entorno de QA.

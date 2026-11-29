@@ -43,6 +43,8 @@ fieldset:disabled .submit-button, fieldset:disabled .password-toggle { opacity: 
 .success-panel h2 { font-size: 26px; }
 .success-panel > p:not(.eyebrow) { color: #60736d; }
 .demo-note { color: #60736d; font-size: 12px; margin: 20px 0 0; }
+.auth-navigation { margin: 16px 0 0; font-size: 13px; }
+.auth-retry { margin: 0 0 16px; }
 @media (max-width: 900px) and (min-width: 651px) { .introduction { padding: 36px; } .introduction h1 { font-size: 40px; } .form-panel { padding: 36px 28px; } }
 @media (max-width: 650px) { .registration-layout { display: block; min-height: 100svh; } .introduction { padding: 30px; gap: 24px; } .introduction h1 { font-size: 30px; } .city-art { display: none; } .form-panel { padding: 25px; max-width: 540px; } .form-panel h2 { font-size: 26px; } }
 @media (max-width: 340px) { .introduction, .form-panel { padding: 24px 18px; } .password-row { gap: 8px; } .password-toggle { padding: 10px; } }
