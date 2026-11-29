@@ -267,6 +267,7 @@ export default function Accounts() {
         <a className="brand" href="/" aria-label="SGIP, inicio"><span className="logo" aria-hidden="true">↗</span> SGIP</a>
         <nav aria-label="Administración">
           <a className="accounts-current" href="?vista=cuentas" aria-current="page">Cuentas</a>
+          <a className="accounts-profile" style={{ marginTop: 6 }} href="?vista=parametrizacion">Parametrización</a>
         </nav>
         <a className="accounts-profile" href={loginHref}>Mi sesión</a>
       </aside>

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { apiUrl } from './api'
 import Accounts from './Accounts'
 import Login from './Login'
+import Parametrizacion from './Parametrizacion'
 import './App.css'
 
 type Fields = { nombre: string; correo: string; contrasena: string; confirmacion: string }
@@ -87,6 +88,7 @@ function App() {
 
   const labels: Record<keyof Fields, string> = { nombre: 'Nombre completo', correo: 'Correo electrónico', contrasena: 'Contraseña', confirmacion: 'Confirma tu contraseña' }
   if (view === 'cuentas') return <Accounts />
+  if (view === 'parametrizacion') return <Parametrizacion />
 
   return (
     <>
