@@ -1,5 +1,6 @@
 """Session admission, authorization and token handling."""
 
+from collections.abc import Callable
 from datetime import timezone
 import hashlib
 import secrets
@@ -34,6 +35,15 @@ def _token_hash(token: str) -> bytes:
     return hashlib.sha256(token.encode("ascii")).digest()
 
 
+def _authorize_session(channel: Channel, verified: bool) -> Callable[[str, str], None]:
+    def authorize(role: str, session_channel: str) -> None:
+        if session_channel != channel:
+            raise ChannelDenied
+        _authorize_channel(role, channel, verified)
+
+    return authorize
+
+
 class SessionService:
     def __init__(self, repository: SessionsRepository):
         self.repository = repository
@@ -50,10 +60,10 @@ class SessionService:
         return _public_session(owner, session), token
 
     def current(self, token: str, channel: Channel, verified: bool, *, revoke: bool = False) -> SessionPublic:
-        def authorize(role: str, session_channel: str) -> None:
-            if session_channel != channel:
-                raise ChannelDenied
-            _authorize_channel(role, channel, verified)
-
-        owner, session = self.repository.use_session(_token_hash(token), authorize, revoke=revoke)
+        owner, session = self.repository.use_session(
+            _token_hash(token), _authorize_session(channel, verified), revoke=revoke,
+        )
         return _public_session(owner, session)
+
+    def authorized_transaction(self, token: str, channel: Channel, verified: bool):
+        return self.repository.session_transaction(_token_hash(token), _authorize_session(channel, verified))

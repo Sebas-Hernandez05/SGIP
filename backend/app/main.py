@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
+from app.controllers.accounts import router as accounts_router
 from app.controllers.citizens import router as citizens_router
 from app.controllers.sessions import router as sessions_router
 from app.core.config import cors_origins
@@ -14,7 +15,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Authorization", "X-SGIP-Canal"],
 )
 if os.getenv("APP_ENV") == "production":
@@ -30,3 +31,4 @@ async def validation_error(request: Request, error: RequestValidationError):
 
 app.include_router(citizens_router)
 app.include_router(sessions_router)
+app.include_router(accounts_router)

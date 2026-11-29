@@ -1,0 +1,241 @@
+.accounts-shell {
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(190px, 226px) minmax(0, 1fr);
+  background: #f3f6ef;
+}
+
+.accounts-sidebar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 30px;
+  padding: 32px 24px;
+  background: #173d35;
+}
+
+.accounts-current,
+.accounts-profile {
+  display: block;
+  min-height: 44px;
+  padding: 11px 14px;
+  border-radius: 9px;
+  font-weight: 700;
+}
+
+.accounts-current {
+  background: #d8ec91;
+  color: #173d35;
+  text-decoration: none;
+}
+
+.accounts-profile {
+  margin-top: auto;
+  color: #e5efd9;
+}
+
+.accounts-content {
+  width: 100%;
+  max-width: 1440px;
+  padding: clamp(26px, 4vw, 64px);
+}
+
+.accounts-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 24px;
+}
+
+.accounts-heading h1 {
+  margin: 0;
+  font-size: clamp(30px, 4vw, 48px);
+  line-height: 1.1;
+  letter-spacing: -.04em;
+}
+
+.accounts-shell .submit-button {
+  width: auto;
+}
+
+.accounts-notice:not(:empty) {
+  display: block;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 9px;
+  background: #e8f1db;
+  color: #173d35;
+}
+
+.accounts-notice:empty {
+  margin: 0;
+}
+
+.accounts-card {
+  overflow: hidden;
+  border: 1px solid #dbe4d8;
+  border-radius: 16px;
+  background: white;
+}
+
+.accounts-message {
+  margin: 0;
+  padding: 24px;
+}
+
+.accounts-message a {
+  display: inline-block;
+  padding-block: 8px;
+}
+
+.accounts-table-scroll {
+  overflow-x: auto;
+}
+
+.accounts-table-scroll:focus-visible {
+  outline-offset: -4px;
+}
+
+.accounts-table-scroll table {
+  width: 100%;
+  min-width: 840px;
+  border-collapse: collapse;
+}
+
+.accounts-table-scroll th,
+.accounts-table-scroll td {
+  padding: 14px 16px;
+  border-bottom: 1px solid #e5ebe0;
+  text-align: left;
+}
+
+.accounts-table-scroll th[scope='row'],
+.accounts-table-scroll td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+
+.accounts-table-scroll th:nth-child(n+3),
+.accounts-table-scroll td:nth-child(n+3),
+.accounts-row-actions button {
+  white-space: nowrap;
+}
+
+.accounts-table-scroll thead th {
+  background: #edf2e9;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.accounts-table-scroll th[scope='row'] {
+  font-weight: 700;
+}
+
+.accounts-table-scroll tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.accounts-status {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.accounts-status-activo {
+  background: #e4efd7;
+  color: #254d39;
+}
+
+.accounts-status-inactivo {
+  background: #eef0eb;
+  color: #454c44;
+}
+
+.accounts-row-actions,
+.accounts-dialog-actions,
+.accounts-pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.accounts-row-actions .secondary-button,
+.accounts-dialog-actions .secondary-button,
+.accounts-pagination .secondary-button {
+  margin: 0;
+}
+
+.accounts-row-actions .secondary-button {
+  padding-inline: 11px;
+}
+
+.accounts-pagination {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-top: 1px solid #e5ebe0;
+}
+
+.accounts-pagination .secondary-button:disabled {
+  cursor: default;
+  color: #60736d;
+  background: #f3f6ef;
+}
+
+.accounts-dialog {
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid #dbe4d8;
+  border-radius: 16px;
+  color: #173d35;
+  background: #fff;
+}
+
+.accounts-dialog::backdrop {
+  background: #102d26a8;
+}
+
+.accounts-dialog select {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid #bccac0;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+}
+
+.accounts-dialog-actions {
+  margin-top: 20px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (max-width: 720px) {
+  .accounts-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .accounts-sidebar {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .accounts-profile {
+    margin: 0 0 0 auto;
+  }
+
+  .accounts-content {
+    padding: 24px 16px;
+  }
+}

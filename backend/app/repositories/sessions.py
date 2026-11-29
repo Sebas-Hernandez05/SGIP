@@ -1,6 +1,7 @@
 """Persistence for one active session per account in PostgreSQL."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from uuid import uuid4
 
@@ -60,6 +61,14 @@ class SessionsRepository:
     def use_session(
         self, token_hash: bytes, authorize: Callable[[str, str], None], *, revoke: bool = False,
     ) -> tuple[dict, dict]:
+        with self.session_transaction(token_hash, authorize, revoke=revoke) as (_, account, session):
+            return account, session
+
+    @contextmanager
+    def session_transaction(
+        self, token_hash: bytes, authorize: Callable[[str, str], None], *, revoke: bool = False,
+    ) -> Iterator[tuple[psycopg.Cursor, dict, dict]]:
+        """Keep the session and account lock until the authorized operation completes."""
         try:
             with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
                 owner = cursor.execute(
@@ -92,9 +101,9 @@ class SessionsRepository:
                         (last_activity, session["id"]),
                     )
                     session["ultima_actividad_en"] = last_activity
-                return account, session
+                yield cursor, account, session
         except psycopg.Error:
-            raise DatabaseUnavailable("No se pudo consultar o cerrar la sesión.") from None
+            raise DatabaseUnavailable("No se pudo procesar la operación protegida.") from None
 
     @staticmethod
     def _lock_account(cursor, account_id) -> dict | None:

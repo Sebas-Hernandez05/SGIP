@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiUrl } from './api'
+import Accounts from './Accounts'
 import Login from './Login'
 import './App.css'
 
@@ -9,7 +10,8 @@ type Errors = Partial<Record<keyof Fields, string>>
 const empty: Fields = { nombre: '', correo: '', contrasena: '', confirmacion: '' }
 
 function App() {
-  const signingIn = new URLSearchParams(window.location.search).get('vista') === 'ingresar'
+  const view = new URLSearchParams(window.location.search).get('vista')
+  const signingIn = view === 'ingresar'
   const [fields, setFields] = useState<Fields>(empty)
   const [errors, setErrors] = useState<Errors>({})
   const [pending, setPending] = useState(false)
@@ -84,6 +86,8 @@ function App() {
   }
 
   const labels: Record<keyof Fields, string> = { nombre: 'Nombre completo', correo: 'Correo electrónico', contrasena: 'Contraseña', confirmacion: 'Confirma tu contraseña' }
+  if (view === 'cuentas') return <Accounts />
+
   return (
     <>
       <a className="skip-link" href="#contenido">Ir al contenido</a>

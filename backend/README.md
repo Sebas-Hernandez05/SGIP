@@ -3,6 +3,9 @@
 RF-001 cubre el registro ciudadano para UIW-01 y UIM-01. El alta termina sin
 abrir sesión. RF-002 cubre el ingreso y cierre de sesión en la API central.
 Consulta el [contrato de autenticación](../docs/contrato-rf-002.md).
+La administración web de cuentas usa `/api/v1/administracion/cuentas`.
+El [contrato de gestión de cuentas](../docs/contrato-gestion-cuentas.md)
+describe los permisos, las operaciones y su auditoría.
 
 ## Entorno local
 

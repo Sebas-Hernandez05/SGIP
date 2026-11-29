@@ -30,7 +30,7 @@ class SessionAccess:
     verified: bool
 
 
-def _problem(code: int, message: str) -> HTTPException:
+def security_problem(code: int, message: str) -> HTTPException:
     return HTTPException(status_code=code, detail=message, headers=NO_STORE)
 
 
@@ -49,16 +49,16 @@ def _qa_verified(request: Request, channel: Channel) -> bool:
 def get_access(request: Request) -> SessionAccess:
     values = request.headers.getlist("x-sgip-canal")
     if len(values) != 1 or values[0] not in ("web", "movil"):
-        raise _problem(403, CHANNEL_DENIED)
+        raise security_problem(403, CHANNEL_DENIED)
     channel = cast(Channel, values[0])
     origins = request.headers.getlist("origin")
     if channel == "web":
         # Requests with a browser origin must match the explicit allowlist. A
         # same-origin GET can omit Origin but still needs X-SGIP-Canal.
         if (request.method != "GET" or origins) and (len(origins) != 1 or origins[0] not in cors_origins()):
-            raise _problem(403, CHANNEL_DENIED)
+            raise security_problem(403, CHANNEL_DENIED)
     elif origins:
-        raise _problem(403, CHANNEL_DENIED)
+        raise security_problem(403, CHANNEL_DENIED)
     return SessionAccess(channel, _qa_verified(request, channel))
 
 
@@ -66,20 +66,20 @@ def get_service() -> SessionService:
     return SessionService(SessionsRepository())
 
 
-def _presented_token(request: Request, channel: Channel) -> str:
+def presented_token(request: Request, channel: Channel) -> str:
     authorization = request.headers.getlist("authorization")
     if channel == "web":
         if authorization:
-            raise _problem(401, UNAUTHORIZED)
+            raise security_problem(401, UNAUTHORIZED)
         token = request.cookies.get(COOKIE_NAME, "")
     else:
         if COOKIE_NAME in request.cookies or len(authorization) != 1:
-            raise _problem(401, UNAUTHORIZED)
+            raise security_problem(401, UNAUTHORIZED)
         scheme, _, token = authorization[0].partition(" ")
         if scheme.lower() != "bearer":
-            raise _problem(401, UNAUTHORIZED)
+            raise security_problem(401, UNAUTHORIZED)
     if not TOKEN_PATTERN.fullmatch(token):
-        raise _problem(401, UNAUTHORIZED)
+        raise security_problem(401, UNAUTHORIZED)
     return token
 
 
@@ -93,15 +93,15 @@ def login(
 ):
     response.headers.update(NO_STORE)
     if request.headers.getlist("authorization") or (access.channel == "movil" and COOKIE_NAME in request.cookies):
-        raise _problem(401, UNAUTHORIZED)
+        raise security_problem(401, UNAUTHORIZED)
     try:
         session, token = service.login(str(payload.correo), payload.contrasena, access.channel, access.verified)
     except SessionRejected:
-        raise _problem(401, UNAUTHORIZED) from None
+        raise security_problem(401, UNAUTHORIZED) from None
     except ChannelDenied:
-        raise _problem(403, CHANNEL_DENIED) from None
+        raise security_problem(403, CHANNEL_DENIED) from None
     except DatabaseUnavailable:
-        raise _problem(503, UNAVAILABLE) from None
+        raise security_problem(503, UNAVAILABLE) from None
     if access.channel == "movil":
         return MobileSessionPublic(**session.model_dump(), token=token)
     response.set_cookie(
@@ -112,15 +112,15 @@ def login(
 
 
 def _process_session(request: Request, access: SessionAccess, service: SessionService, *, revoke: bool = False):
-    token = _presented_token(request, access.channel)
+    token = presented_token(request, access.channel)
     try:
         return service.current(token, access.channel, access.verified, revoke=revoke)
     except SessionRejected:
-        raise _problem(401, UNAUTHORIZED) from None
+        raise security_problem(401, UNAUTHORIZED) from None
     except ChannelDenied:
-        raise _problem(403, CHANNEL_DENIED) from None
+        raise security_problem(403, CHANNEL_DENIED) from None
     except DatabaseUnavailable:
-        raise _problem(503, UNAVAILABLE) from None
+        raise security_problem(503, UNAVAILABLE) from None
 
 
 @router.get("/actual", response_model=SessionPublic)
