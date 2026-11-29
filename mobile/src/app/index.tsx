@@ -1,3 +1,4 @@
+import { Link } from 'expo-router';
 import { useRef, useState } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,9 +21,12 @@ export default function RegistrationScreen() {
   async function submit() {
     if (sending.current) return;
     const next: Partial<Record<Field, string>> = {};
-    if (values.nombre.trim().length < 2 || values.nombre.trim().length > 120) next.nombre = 'Escribe entre 2 y 120 caracteres.';
+    const nombre = values.nombre.trim();
+    const longitudNombre = [...nombre].length;
+    const longitudContrasena = [...values.contrasena].length;
+    if (longitudNombre < 2 || longitudNombre > 120) next.nombre = 'Escribe entre 2 y 120 caracteres.';
     if (values.correo.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.correo.trim())) next.correo = 'Escribe un correo válido.';
-    if (values.contrasena.length < 12 || values.contrasena.length > 128) next.contrasena = 'Usa entre 12 y 128 caracteres.';
+    if (longitudContrasena < 12 || longitudContrasena > 128) next.contrasena = 'Usa entre 12 y 128 caracteres.';
     if (values.confirmacion !== values.contrasena) next.confirmacion = 'Las contraseñas deben coincidir.';
     setErrors(next);
     setMessage('');
@@ -35,7 +39,7 @@ export default function RegistrationScreen() {
     sending.current = true;
     setBusy(true);
     try {
-      await registerCitizen({ nombre: values.nombre.trim(), correo: values.correo.trim().toLowerCase(), contrasena: values.contrasena });
+      await registerCitizen({ nombre, correo: values.correo.trim().toLowerCase(), contrasena: values.contrasena });
       Keyboard.dismiss();
       setValues({ nombre: '', correo: '', contrasena: '', confirmacion: '' });
       setShowPassword(false);
@@ -61,7 +65,14 @@ export default function RegistrationScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <View style={styles.card}>
-            <View style={styles.mode}><Text style={styles.modeText}>Crear cuenta</Text></View>
+            <View style={styles.modes}>
+              <View style={styles.mode}><Text style={styles.modeText}>Crear cuenta</Text></View>
+              <Link href="/ingresar" asChild>
+                <Pressable accessibilityRole="link" disabled={busy} style={StyleSheet.flatten([styles.mode, styles.otherMode])}>
+                  <Text style={styles.otherModeText}>Ingresar</Text>
+                </Pressable>
+              </Link>
+            </View>
             <Text style={styles.eyebrow}>PARTICIPACIÓN CIUDADANA</Text>
             <Text accessibilityRole="header" style={styles.title}>{success ? 'Tu cuenta está lista' : 'Crea tu cuenta'}</Text>
             {success ? <>
@@ -128,8 +139,11 @@ const styles = StyleSheet.create({
   headerCaption: { color: '#60736d', fontSize: 13 },
   content: { flexGrow: 1, paddingHorizontal: 25, paddingTop: 29, paddingBottom: 32, alignItems: 'center' },
   card: { width: '100%', maxWidth: 490 },
-  mode: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 9, backgroundColor: '#173d35', marginBottom: 20 },
+  modes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
+  mode: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 9, backgroundColor: '#173d35' },
   modeText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  otherMode: { backgroundColor: '#fff', borderColor: '#dce4dc', borderWidth: 1 },
+  otherModeText: { color: '#173d35', fontSize: 15, fontWeight: '600' },
   eyebrow: { color: '#17634e', fontSize: 11, fontWeight: '700', letterSpacing: 1.7, marginBottom: 8 },
   title: { color: '#173d35', fontSize: 26, lineHeight: 32, letterSpacing: -1, fontWeight: '700', marginBottom: 12 },
   intro: { color: '#60736d', fontSize: 15, lineHeight: 23, marginBottom: 12 },

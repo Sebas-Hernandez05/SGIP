@@ -1,7 +1,8 @@
 # API central de SGIP
 
-RF-001: registro ciudadano para UIW-01 y UIM-01. La autenticación (RF-002)
-corresponde a otra entrega; el registro no abre una sesión.
+RF-001 cubre el registro ciudadano para UIW-01 y UIM-01. El alta termina sin
+abrir sesión. RF-002 cubre el ingreso y cierre de sesión en la API central.
+Consulta el [contrato de autenticación](../docs/contrato-rf-002.md).
 
 ## Entorno local
 
@@ -15,8 +16,8 @@ $env:CORS_ORIGINS = 'http://localhost:5173'
 .venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Usar únicamente una base de pruebas con datos ficticios. Aplicar antes la
-migración inicial en migrations/ siguiendo sus instrucciones. Las dependencias
+Usar únicamente una base de pruebas con datos ficticios. Aplicar las
+[migraciones en orden](migrations/README.md) antes de iniciar la API. Las dependencias
 directas están fijadas; el entorno local no modifica paquetes globales.
 
 ## Contrato de registro
@@ -54,8 +55,16 @@ latencias reales se verifican en el entorno desplegado.
 
 ## Verificación
 
-Desde backend/: .venv/Scripts/python -m pytest -q cuando la suite asignada a
-calidad esté integrada. /openapi.json documenta la API. Para revisar el hash
-sin imprimir datos sensibles, comprobar que dos registros con la misma
-contraseña producen hashes distintos y que ninguno coincide con el texto plano.
+Desde `backend/`, ejecutar `.venv/Scripts/python -m pytest -q` con
+`TEST_DATABASE_URL` apuntando a una base PostgreSQL vacía y desechable. Las
+fixtures aplican las migraciones necesarias y limpian el esquema. Las claves
+de canal de las pruebas se establecen en la fixture y corresponden solo a
+datos ficticios. `/openapi.json` documenta la API.
+
+El flujo ciudadano web usa un origen autorizado en `CORS_ORIGINS`. En
+desarrollo de navegador, usar el mismo hostname para Vite o Expo web y la
+API, por ejemplo `127.0.0.1` en ambos, para conservar el mismo sitio a
+través de puertos distintos. El cliente nativo usa SecureStore. La
+validación del canal para roles restringidos está limitada al entorno de QA.
+
 Documentación consultada para errores sin inputs: https://fastapi.tiangolo.com/tutorial/handling-errors/

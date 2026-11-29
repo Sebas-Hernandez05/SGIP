@@ -1,0 +1,330 @@
+"""RF-002 acceptance tests against a dedicated, disposable PostgreSQL database."""
+
+import hashlib
+import os
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from functools import lru_cache
+from pathlib import Path
+from uuid import uuid4
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.security import hash_password
+from app.main import app
+
+PASSWORD = "  clave ficticia de pruebas  "
+ORIGIN = "https://web.example.test"
+SESSION_URL = "/api/v1/sesiones"
+CURRENT_URL = f"{SESSION_URL}/actual"
+COOKIE = "__Host-sgip_session"
+WEB = {"X-SGIP-Canal": "web", "Origin": ORIGIN}
+MOBILE = {"X-SGIP-Canal": "movil"}
+QA_WEB = "qa-web-ficticia-para-pruebas-locales-001"
+QA_MOBILE = "qa-movil-ficticia-para-pruebas-locales-002"
+MIGRATIONS = Path(__file__).parents[1] / "migrations"
+
+
+def migrate(db, filename):
+    with psycopg.connect(db, autocommit=True) as conn:
+        conn.execute((MIGRATIONS / filename).read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def db(monkeypatch):
+    database_url = os.getenv("TEST_DATABASE_URL")
+    if not database_url:
+        pytest.skip("RF-002 requires TEST_DATABASE_URL in a disposable database")
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("APP_ENV", "qa")
+    monkeypatch.setenv("CORS_ORIGINS", ORIGIN)
+    monkeypatch.setenv("SGIP_QA_WEB_KEY", QA_WEB)
+    monkeypatch.setenv("SGIP_QA_MOVIL_KEY", QA_MOBILE)
+    migrate(database_url, "001_ciudadanos.up.sql")
+    try:
+        migrate(database_url, "002_sesiones_usuario.up.sql")
+        yield database_url
+    finally:
+        with psycopg.connect(database_url, autocommit=True) as conn:
+            conn.execute("DROP TABLE IF EXISTS sesiones_usuario")
+        migrate(database_url, "001_ciudadanos.down.sql")
+
+
+@lru_cache(maxsize=1)
+def fixture_hash():
+    return hash_password(PASSWORD)
+
+
+def seed_account(db, role="ciudadano", state="activo"):
+    account_id = uuid4()
+    email = f"{account_id.hex}@example.com"
+    with psycopg.connect(db) as conn:
+        conn.execute(
+            """
+            INSERT INTO ciudadanos (id, nombre, correo, password_hash, rol, estado)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            (account_id, "Persona ficticia", email, fixture_hash(), role, state),
+        )
+    return account_id, email
+
+
+def client():
+    return TestClient(app, base_url="https://api.example.test")
+
+
+def login(http, email, headers=MOBILE, password=PASSWORD):
+    return http.post(SESSION_URL, json={"correo": email, "contrasena": password}, headers=headers)
+
+
+def bearer(token, headers=MOBILE):
+    return {**headers, "Authorization": f"Bearer {token}"}
+
+
+def open_sessions(db, account_id):
+    with psycopg.connect(db) as conn:
+        return conn.execute(
+            "SELECT count(*) FROM sesiones_usuario WHERE ciudadano_id = %s AND revocada_en IS NULL",
+            (account_id,),
+        ).fetchone()[0]
+
+
+def test_web_cookie_identity_and_logout(db):
+    account_id, email = seed_account(db)
+    with client() as http:
+        response = login(http, email.upper(), WEB)
+        assert response.status_code == 201
+        assert response.headers["cache-control"] == "no-store"
+        cookie = response.headers["set-cookie"].lower()
+        for attribute in ("__host-sgip_session=", "secure", "httponly", "samesite=lax", "path=/", "max-age=28800"):
+            assert attribute in cookie
+        assert "domain=" not in cookie
+        result = response.json()
+        assert "token" not in result
+        assert result["usuario"] == {
+            "id": str(account_id), "nombre": "Persona ficticia", "correo": email, "rol": "ciudadano"
+        }
+        assert http.get(CURRENT_URL, headers=WEB).status_code == 200
+        assert http.delete(CURRENT_URL, headers=WEB).status_code == 204
+        assert COOKIE not in http.cookies
+        assert http.get(CURRENT_URL, headers=WEB).status_code == 401
+    assert open_sessions(db, account_id) == 0
+
+
+def test_mobile_opaque_token_is_only_stored_as_hash(db):
+    account_id, email = seed_account(db)
+    with client() as http:
+        response = login(http, email)
+        assert response.status_code == 201
+        assert "set-cookie" not in response.headers
+        login_data = response.json()
+        token = login_data["token"]
+        assert len(token) >= 43 and "." not in token and PASSWORD not in response.text
+        assert http.get(CURRENT_URL, headers=bearer(token)).status_code == 200
+        assert http.get(CURRENT_URL, headers=bearer(token + "x")).status_code == 401
+        assert http.get(CURRENT_URL, headers=MOBILE).status_code == 401
+        with psycopg.connect(db) as conn:
+            stored = conn.execute(
+                "SELECT token_hash, creada_en, expira_en, ultima_actividad_en FROM sesiones_usuario WHERE ciudadano_id = %s",
+                (account_id,),
+            ).fetchone()
+        assert stored[0] == hashlib.sha256(token.encode()).digest()
+        assert stored[2] - stored[1] == timedelta(hours=8)
+        assert datetime.fromisoformat(login_data["inactiva_en"]) - stored[1] == timedelta(minutes=30)
+        assert stored[3] >= stored[1]
+        assert http.delete(CURRENT_URL, headers=bearer(token)).status_code == 204
+        assert http.get(CURRENT_URL, headers=bearer(token)).status_code == 401
+
+
+def test_bad_credentials_inactive_and_unknown_share_response(db):
+    active_id, active_email = seed_account(db)
+    inactive_id, inactive_email = seed_account(db, state="inactivo")
+    with client() as http:
+        responses = [
+            login(http, active_email, password=PASSWORD.strip()),
+            login(http, inactive_email),
+            login(http, "nadie@example.com"),
+        ]
+        assert all(result.status_code == 401 for result in responses)
+        assert all(result.json() == responses[0].json() for result in responses)
+        for result in responses:
+            assert "set-cookie" not in result.headers and PASSWORD not in result.text
+        invalid = http.post(
+            SESSION_URL, json={"correo": active_email, "contrasena": PASSWORD, "rol": "administrador"}, headers=MOBILE
+        )
+        assert invalid.status_code == 422 and PASSWORD not in invalid.text
+    assert open_sessions(db, active_id) == open_sessions(db, inactive_id) == 0
+
+
+@pytest.mark.parametrize("reason", ["absolute", "idle", "deactivated"])
+def test_access_rechecks_expiration_and_active_account(db, reason):
+    account_id, email = seed_account(db)
+    with client() as http:
+        response = login(http, email)
+        assert response.status_code == 201
+        session = bearer(response.json()["token"])
+        with psycopg.connect(db) as conn:
+            if reason == "absolute":
+                conn.execute(
+                    """
+                    UPDATE sesiones_usuario SET creada_en = now() - interval '9 hours',
+                        expira_en = now() - interval '1 hour', ultima_actividad_en = now() - interval '2 hours'
+                    WHERE ciudadano_id = %s
+                    """,
+                    (account_id,),
+                )
+            elif reason == "idle":
+                conn.execute(
+                    """
+                    UPDATE sesiones_usuario SET creada_en = now() - interval '40 minutes',
+                        ultima_actividad_en = now() - interval '31 minutes'
+                    WHERE ciudadano_id = %s
+                    """,
+                    (account_id,),
+                )
+            else:
+                conn.execute("UPDATE ciudadanos SET estado = 'inactivo' WHERE id = %s", (account_id,))
+        assert http.get(CURRENT_URL, headers=session).status_code == 401
+        assert http.delete(CURRENT_URL, headers=session).status_code == 401
+
+
+@pytest.mark.parametrize("role,allowed", [("administrador", WEB), ("funcionario", WEB), ("cuadrilla", MOBILE)])
+def test_restricted_roles_require_matching_qa_channel(db, role, allowed, monkeypatch):
+    account_id, email = seed_account(db, role)
+    qa_key = QA_WEB if allowed is WEB else QA_MOBILE
+    wrong_key = QA_MOBILE if allowed is WEB else QA_WEB
+    trusted = {**allowed, "X-SGIP-QA-Canal": qa_key}
+    other_channel = MOBILE if allowed is WEB else WEB
+    with client() as http:
+        assert login(http, email, allowed).status_code == 403
+        assert login(http, email, {**allowed, "X-SGIP-QA-Canal": wrong_key}).status_code == 403
+        assert login(http, email, {**other_channel, "X-SGIP-QA-Canal": wrong_key}).status_code == 403
+        assert open_sessions(db, account_id) == 0
+        permitted = login(http, email, trusted)
+        assert permitted.status_code == 201
+        assert permitted.json()["usuario"]["rol"] == role
+        current = bearer(permitted.json()["token"], trusted) if allowed is MOBILE else trusted
+        assert http.get(CURRENT_URL, headers=current).status_code == 200
+        assert http.get(CURRENT_URL, headers={
+            name: value for name, value in current.items() if name != "X-SGIP-QA-Canal"
+        }).status_code == 403
+        with client() as other_device:
+            assert login(other_device, email, other_channel).status_code == 403
+        assert http.get(CURRENT_URL, headers=current).status_code == 200
+        monkeypatch.setenv("APP_ENV", "production")
+        assert http.get(CURRENT_URL, headers=current).status_code == 403
+        assert login(http, email, trusted).status_code == 403
+    assert open_sessions(db, account_id) == 1
+
+
+def test_browser_origin_and_cookies_are_not_mobile_credentials(db):
+    _, email = seed_account(db)
+    with client() as http:
+        assert login(http, email, {**WEB, "Origin": "https://other.example.test"}).status_code == 403
+        assert login(http, email, {"X-SGIP-Canal": "web"}).status_code == 403
+        assert login(http, email, {**MOBILE, "Origin": ORIGIN}).status_code == 403
+        assert login(http, email, WEB).status_code == 201
+        assert http.delete(CURRENT_URL, headers={**WEB, "Origin": "https://other.example.test"}).status_code == 403
+        assert http.get(CURRENT_URL, headers=MOBILE).status_code == 401
+        assert http.get(CURRENT_URL, headers=WEB).status_code == 200
+
+
+def test_replacement_and_late_logout_do_not_close_new_session(db):
+    _, email = seed_account(db)
+    with client() as first, client() as second:
+        first_token = login(first, email).json()["token"]
+        second_token = login(second, email).json()["token"]
+        assert first_token != second_token
+        assert first.get(CURRENT_URL, headers=bearer(first_token)).status_code == 401
+        assert first.delete(CURRENT_URL, headers=bearer(first_token)).status_code == 401
+        assert second.get(CURRENT_URL, headers=bearer(second_token)).status_code == 200
+
+
+def test_concurrent_admissions_leave_only_the_last_session(db):
+    account_id, email = seed_account(db)
+
+    def sign_in(_):
+        with client() as http:
+            result = login(http, email)
+            assert result.status_code == 201
+            return result.json()["token"]
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        tokens = list(executor.map(sign_in, range(2)))
+    with client() as http:
+        statuses = [http.get(CURRENT_URL, headers=bearer(token)).status_code for token in tokens]
+    assert sorted(statuses) == [200, 401]
+    assert open_sessions(db, account_id) == 1
+
+
+def test_failed_replacement_rolls_back_previous_revocation(db):
+    account_id, email = seed_account(db)
+    with client() as http:
+        token = login(http, email).json()["token"]
+        with psycopg.connect(db) as conn:
+            conn.execute(
+                """
+                CREATE FUNCTION qa_fail_session() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'QA fixture'; END;
+                $$;
+                CREATE TRIGGER qa_fail_session BEFORE INSERT ON sesiones_usuario
+                    FOR EACH ROW EXECUTE FUNCTION qa_fail_session();
+                """
+            )
+        try:
+            failure = login(http, email)
+            assert failure.status_code == 503 and "QA fixture" not in failure.text
+            assert http.get(CURRENT_URL, headers=bearer(token)).status_code == 200
+            assert open_sessions(db, account_id) == 1
+        finally:
+            with psycopg.connect(db) as conn:
+                conn.execute("DROP TRIGGER qa_fail_session ON sesiones_usuario; DROP FUNCTION qa_fail_session()")
+
+
+def test_registration_credentials_work_after_migration_without_automatic_session(db):
+    with client() as http:
+        registered = http.post(
+            "/api/v1/ciudadanos",
+            json={"nombre": "Alta Ficticia", "correo": "alta@example.com", "contrasena": PASSWORD},
+        )
+        assert registered.status_code == 201
+        assert "set-cookie" not in registered.headers and registered.json()["rol"] == "ciudadano"
+        assert http.get(CURRENT_URL, headers=MOBILE).status_code == 401
+        assert open_sessions(db, registered.json()["id"]) == 0
+        session = login(http, "alta@example.com")
+        assert session.status_code == 201
+        assert session.json()["usuario"]["id"] == registered.json()["id"]
+
+
+def test_upgrade_preserves_registration_rows_and_audit(db):
+    migrate(db, "002_sesiones_usuario.down.sql")
+    with client() as http:
+        assert http.post(
+            "/api/v1/ciudadanos",
+            json={"nombre": "Alta previa ficticia", "correo": "previa@example.com", "contrasena": PASSWORD},
+        ).status_code == 201
+    with psycopg.connect(db) as conn:
+        before = conn.execute(
+            "SELECT c.id, c.nombre, c.correo, c.password_hash, c.rol, c.estado, c.fecha_registro, a.id, a.fecha "
+            "FROM ciudadanos c JOIN auditoria_ciudadanos a ON a.ciudadano_id = c.id"
+        ).fetchone()
+    migrate(db, "002_sesiones_usuario.up.sql")
+    with psycopg.connect(db) as conn:
+        after = conn.execute(
+            "SELECT c.id, c.nombre, c.correo, c.password_hash, c.rol, c.estado, c.fecha_registro, a.id, a.fecha "
+            "FROM ciudadanos c JOIN auditoria_ciudadanos a ON a.ciudadano_id = c.id"
+        ).fetchone()
+    assert before == after and before[3].startswith("scrypt$")
+    with client() as http:
+        assert login(http, "previa@example.com").status_code == 201
+
+
+def test_reversal_refuses_to_discard_existing_restricted_accounts(db):
+    account_id, _ = seed_account(db, "cuadrilla")
+    with pytest.raises(psycopg.errors.CheckViolation):
+        migrate(db, "002_sesiones_usuario.down.sql")
+    with psycopg.connect(db) as conn:
+        assert conn.execute("SELECT rol FROM ciudadanos WHERE id = %s", (account_id,)).fetchone() == ("cuadrilla",)
+        assert conn.execute("SELECT to_regclass('sesiones_usuario') IS NOT NULL").fetchone() == (True,)
