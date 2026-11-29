@@ -10,7 +10,7 @@ Fuentes: RF-001 «El sistema permitirá el registro del Ciudadano», [requisitos
 
 Windows/PowerShell; rama entrega/rf-001, base 4de9c6ef29bd0bc6a5fe1d13875d278c2e4a40f8; Python 3.13 del lanzador py, entorno backend/.venv con requirements fijados; FastAPI 0.115.12, Pydantic 2.11.4, psycopg 3.2.9, pytest 8.3.5. PostgreSQL 16 alpine mediante imagen Docker local y contenedor exclusivo sgip-rf001-qa, puerto loopback 55432 y datos ficticios en tmpfs. No se usó el contenedor PostgreSQL ajeno existente. No hay datos reales ni credenciales de servicios externos en evidencias.
 
-La ejecución usa TEST_DATABASE_URL apuntando **exclusivamente a una base desechable vacía**, y PYTHONPATH=backend desde la raíz del worktree. La fixture crea el esquema y ejecuta down tras cada prueba PostgreSQL; no ejecutar contra una base compartida. Para reproducir, crear contenedor propio con postgres:16-alpine y volumen tmpfs, configurar URL local de pruebas, y ejecutar:
+La ejecución histórica usó `TEST_DATABASE_URL` con una base desechable vacía y `PYTHONPATH=backend` desde la raíz del worktree. La fixture creó y revirtió el esquema en cada prueba PostgreSQL. Para repetir la suite hoy, sigue la [guía de pruebas con PostgreSQL nativo](../../backend/README.md#pruebas-con-postgresql-nativo) y usa una base dedicada. El comando registrado en la ejecución histórica fue:
 
 `backend/.venv/Scripts/python -m pytest backend/tests -q -s -p no:cacheprovider`
 
