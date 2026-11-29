@@ -5,19 +5,49 @@ corresponde a otra entrega; el registro no abre una sesión.
 
 ## Entorno local
 
-Desde backend/, con Python 3.11 o posterior:
+Usa una instancia local de PostgreSQL nativo en `127.0.0.1` (PostgreSQL 16 es
+la referencia de pruebas). Verifica que `psql`, `createdb` y `dropdb` estén
+disponibles en `PATH` y usa un rol local de desarrollo con permiso `CREATEDB`.
+Ejecuta los comandos en PowerShell desde `backend/` con Python 3.12 o 3.13.
+Comprueba la versión con `python --version` antes de crear el entorno. Si
+usas una instalación portátil, invoca su `python.exe` por ruta absoluta.
+Abre una terminal dedicada para cada procedimiento.
+
+Si PostgreSQL exige contraseña, configura el [archivo de contraseñas de
+libpq](https://www.postgresql.org/docs/16/libpq-pgpass.html) en
+`%APPDATA%\postgresql\pgpass.conf` o usa `PGPASSFILE` para indicar otro archivo
+privado fuera del repositorio. La entrada debe cubrir `127.0.0.1`, el puerto,
+el rol local, la base de mantenimiento `postgres` y las bases del procedimiento.
+El campo de base puede ser `*` para el rol local dedicado de un servidor local.
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python -m pip install -r requirements.txt
-$env:DATABASE_URL = 'postgresql://usuario:clave@localhost:5432/sgip_pruebas'
-$env:CORS_ORIGINS = 'http://localhost:5173'
-.venv/Scripts/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Usar únicamente una base de pruebas con datos ficticios. Aplicar antes la
-migración inicial en migrations/ siguiendo sus instrucciones. Las dependencias
-directas están fijadas; el entorno local no modifica paquetes globales.
+Crea `sgip_dev` una vez en una instancia de desarrollo y aplica la
+[migración inicial](migrations/README.md). Ajusta el puerto y el nombre del rol a
+los valores de tu instancia. Usa datos ficticios en esa base.
+
+```powershell
+$sgipPgPort = 5432
+$sgipPgRole = 'sgip_local'
+$sgipUriRole = [uri]::EscapeDataString($sgipPgRole)
+$env:DATABASE_URL = "postgresql://${sgipUriRole}@127.0.0.1:${sgipPgPort}/sgip_dev"
+
+createdb -h 127.0.0.1 -p $sgipPgPort -U $sgipPgRole -w --maintenance-db=postgres --template=template0 sgip_dev
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear sgip_dev.' }
+psql -X -w -v ON_ERROR_STOP=1 --dbname $env:DATABASE_URL -f migrations/001_ciudadanos.up.sql
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo aplicar la migración inicial.' }
+```
+
+Para volver a iniciar la API, configura `DATABASE_URL` con la base de desarrollo
+ya migrada y ejecuta:
+
+```powershell
+$env:CORS_ORIGINS = 'http://localhost:5173'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
 
 ## Contrato de registro
 
@@ -52,10 +82,35 @@ explícita para el formulario; agregar controles de abuso/rate limiting en el
 despliegue antes de abrirlo a tráfico público. La conformidad HTTPS y las
 latencias reales se verifican en el entorno desplegado.
 
-## Verificación
+## Pruebas con PostgreSQL nativo
 
-Desde backend/: .venv/Scripts/python -m pytest -q cuando la suite asignada a
-calidad esté integrada. /openapi.json documenta la API. Para revisar el hash
-sin imprimir datos sensibles, comprobar que dos registros con la misma
-contraseña producen hashes distintos y que ninguno coincide con el texto plano.
-Documentación consultada para errores sin inputs: https://fastapi.tiangolo.com/tutorial/handling-errors/
+Ejecuta la suite en una base vacía y desechable. La fixture aplica y revierte
+la migración `001` en cada prueba que necesita PostgreSQL. Configura
+`TEST_DATABASE_URL` con la base exclusiva de esa ejecución. Si la variable
+falta, pytest omite las pruebas que requieren la base.
+
+```powershell
+$sgipPgPort = 5432
+$sgipPgRole = 'sgip_local'
+$sgipUriRole = [uri]::EscapeDataString($sgipPgRole)
+$sgipQaDb = 'sgip_qa_' + [guid]::NewGuid().ToString('N')
+$sgipPgOptions = @('-h', '127.0.0.1', '-p', $sgipPgPort, '-U', $sgipPgRole, '-w', '--maintenance-db=postgres')
+
+createdb @sgipPgOptions --template=template0 $sgipQaDb
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo crear la base de pruebas.' }
+
+try {
+    $env:TEST_DATABASE_URL = "postgresql://${sgipUriRole}@127.0.0.1:${sgipPgPort}/${sgipQaDb}"
+    .\.venv\Scripts\python.exe -m pytest -q
+    if ($LASTEXITCODE -ne 0) { throw 'La suite de backend falló.' }
+} finally {
+    Remove-Item Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
+    dropdb @sgipPgOptions $sgipQaDb
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo eliminar la base temporal $sgipQaDb." }
+}
+```
+
+`/openapi.json` documenta la API. La suite comprueba que generar dos hashes de
+una misma contraseña produce valores distintos y que el hash difiere del
+texto plano. El manejo de errores sigue la [documentación de
+FastAPI](https://fastapi.tiangolo.com/tutorial/handling-errors/).

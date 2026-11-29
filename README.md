@@ -38,6 +38,11 @@ SGIP/
 
 El modelo lógico de 32 entidades y 65 relaciones es una referencia documental; su actualización no significa que las migraciones o funcionalidades estén implementadas. El estado observado del código y las decisiones pendientes se detallan en los documentos anteriores.
 
+## Entorno local
+
+Ejecuta la API y sus pruebas con [Python y PostgreSQL nativo](backend/README.md).
+Después conecta [web](web/README.md) y [móvil](mobile/RF001.md) a la URL de la API.
+
 ## Desarrollo coordinado
 
 Consulta la [guía de orquestación](docs/orquestacion-agentes.md) para trabajar
