@@ -18,6 +18,8 @@ El sistema está compuesto por tres componentes principales:
 La aplicación Web y la aplicación Mobile se comunican exclusivamente
 con el Backend mediante la API.
 
+La [guía del entorno local para Windows](docs/entorno-local-windows.md) cubre la instalación, el arranque y las pruebas de los tres componentes.
+
 ## Estructura
 
 ```text
