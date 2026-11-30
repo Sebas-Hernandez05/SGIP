@@ -26,6 +26,8 @@ const duplicateHistory: Record<string, string> = {
   ia_aceptada: 'Recomendación IA aceptada',
   ia_modificada: 'Recomendación IA modificada',
   ia_rechazada: 'Recomendación IA rechazada',
+  orden_creada: 'Orden de trabajo creada',
+  orden_asignada: 'Orden asignada a cuadrilla',
 }
 
 export default function Reportes({ mode }: { mode: Mode }) {
@@ -203,6 +205,7 @@ export default function Reportes({ mode }: { mode: Mode }) {
               <a className="accounts-current" href="?vista=gestion-reportes" aria-current="page">Gestión de reportes</a>
               <a className="accounts-profile" href="?vista=ia">Clasificación IA</a>
               <a className="accounts-profile" href="?vista=duplicados">Posibles duplicados</a>
+              <a className="accounts-profile" href="?vista=ordenes">Órdenes de trabajo</a>
             </>
           )}
         </nav>
@@ -363,6 +366,23 @@ export default function Reportes({ mode }: { mode: Mode }) {
                   </div>
 
                   <div>
+                    {mode === 'funcionario' && page.catalogs && (
+                      <div style={{ marginBottom: 16, padding: 12, border: '1px solid #dce4dc', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <div>
+                          <strong>Órdenes de trabajo (UIW-09)</strong>
+                          <p style={{ margin: '2px 0 0', fontSize: 13 }}>
+                            {detail.prioridad_id
+                              ? `Prioridad lista para orden: ${detail.prioridad_nombre}`
+                              : 'Asigna una prioridad al reporte antes de crear una orden.'}
+                          </p>
+                        </div>
+                        {detail.prioridad_id && (
+                          <a className="submit-button" style={{ textDecoration: 'none' }} href={`?vista=ordenes&reporte_id=${detail.id}`}>
+                            Crear orden de trabajo
+                          </a>
+                        )}
+                      </div>
+                    )}
                     {mode === 'funcionario' && page.catalogs && (
                       <ReportAIPanel
                         reportId={detail.id}
