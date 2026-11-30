@@ -1,4 +1,4 @@
-export function apiUrl(path: string, service: 'registro' | 'inicio de sesión' | 'reportes'): string {
+export function apiUrl(path: string, service: 'registro' | 'inicio de sesión' | 'reportes' | 'ordenes'): string {
   const configured = process.env.EXPO_PUBLIC_API_URL;
   const configurationError = `El servicio de ${service} no está configurado`;
   if (!configured) throw new Error(`${configurationError}. Intenta más tarde.`);

@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from pathlib import Path
+from uuid import UUID, uuid4
 
-from app.repositories.ordenes import OrdenesRepository, OrderForbidden, OrderRuleError
-from app.schemas.ordenes import OrderAssignInput, OrderCreateInput
+from app.core.storage import SupabaseStorageClient
+from app.repositories.ordenes import OrdenesRepository, OrderConflict, OrderForbidden, OrderRuleError
+from app.repositories.reportes import ReportesRepository
+from app.schemas.ordenes import (
+    ActivityFinishInput, ActivityPauseInput, OrderAssignInput, OrderCreateInput,
+)
 from app.services.accounts import PermissionDenied
+from app.services.reportes import _valid_image_signature
 from app.services.sessions import SessionService
 
 
@@ -19,12 +25,16 @@ class OrdenesService:
         token: str | None,
         channel: str,
         verified: bool,
+        storage: SupabaseStorageClient | None = None,
+        reportes_repo: ReportesRepository | None = None,
     ) -> None:
         self._repository = repository
         self._sessions = sessions
         self._token = token
         self._channel = channel
         self._verified = verified
+        self._storage = storage or SupabaseStorageClient()
+        self._reportes_repo = reportes_repo or ReportesRepository()
 
     def _require_staff_web(self, actor: dict) -> None:
         if actor["rol"] not in {"funcionario", "administrador"} or self._channel != "web":
@@ -145,3 +155,113 @@ class OrdenesService:
             if not self._repository.is_squad_member(cursor, detail["cuadrilla_id"], actor["id"]):
                 raise OrderForbidden
             return detail
+
+    def _require_assigned_squad_member(self, cursor, orden_id: UUID, actor: dict) -> dict:
+        self._require_squad_mobile(actor)
+        orden = self._repository.lock_order(cursor, orden_id)
+        if not self._repository.is_squad_member(cursor, orden["cuadrilla_id"], actor["id"]):
+            raise OrderForbidden
+        return orden
+
+    def accept_my_order(self, orden_id: UUID) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            orden = self._require_assigned_squad_member(cursor, orden_id, actor)
+            self._repository.accept_order(cursor, orden, actor["id"])
+            return self._repository.get_order_detail(cursor, orden_id)
+
+    def start_activity(self, orden_id: UUID, actividad_id: UUID) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            orden = self._require_assigned_squad_member(cursor, orden_id, actor)
+            act = self._repository.lock_activity(cursor, orden_id, actividad_id)
+            self._repository.start_activity(cursor, orden, act, actor["id"])
+            return self._repository.get_order_detail(cursor, orden_id)
+
+    def pause_activity(self, orden_id: UUID, actividad_id: UUID, payload: ActivityPauseInput) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            orden = self._require_assigned_squad_member(cursor, orden_id, actor)
+            act = self._repository.lock_activity(cursor, orden_id, actividad_id)
+            self._repository.pause_activity(cursor, orden, act, actor["id"], payload.motivo)
+            return self._repository.get_order_detail(cursor, orden_id)
+
+    def resume_activity(self, orden_id: UUID, actividad_id: UUID) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            orden = self._require_assigned_squad_member(cursor, orden_id, actor)
+            act = self._repository.lock_activity(cursor, orden_id, actividad_id)
+            self._repository.resume_activity(cursor, orden, act, actor["id"])
+            return self._repository.get_order_detail(cursor, orden_id)
+
+    def finish_activity(self, orden_id: UUID, actividad_id: UUID, payload: ActivityFinishInput) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            orden = self._require_assigned_squad_member(cursor, orden_id, actor)
+            act = self._repository.lock_activity(cursor, orden_id, actividad_id)
+            self._repository.finish_activity(cursor, orden, act, actor["id"], payload.observacion)
+            return self._repository.get_order_detail(cursor, orden_id)
+
+    def upload_activity_evidence(
+        self,
+        orden_id: UUID,
+        actividad_id: UUID,
+        momento: str,
+        photo_bytes: bytes,
+        photo_name: str | None,
+        photo_mime: str | None,
+    ) -> dict:
+        clean_moment = (momento or "").strip().lower()
+        if clean_moment not in {"antes", "durante", "despues"}:
+            raise OrderRuleError("El momento de la evidencia debe ser antes, durante o despues.")
+        if not photo_bytes:
+            raise OrderRuleError("El archivo de fotografía está vacío.")
+
+        uploaded_bucket: str | None = None
+        object_path: str | None = None
+
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            self._require_assigned_squad_member(cursor, orden_id, actor)
+            act = self._repository.lock_activity(cursor, orden_id, actividad_id)
+            if act["estado_codigo"] in {"finalizada", "cancelada"}:
+                raise OrderConflict("No se pueden adjuntar evidencias a una actividad finalizada o cancelada.")
+
+            tipo_id, allowed_mimes, max_bytes = self._reportes_repo.active_evidence_policy(cursor)
+            mime = (photo_mime or "").strip().lower()
+            if mime not in allowed_mimes:
+                raise OrderRuleError("Formato de fotografía no admitido por la parametrización vigente.")
+            if not _valid_image_signature(photo_bytes, mime):
+                raise OrderRuleError("El contenido del archivo no corresponde a una imagen válida.")
+            if len(photo_bytes) > max_bytes:
+                raise OrderRuleError("La fotografía supera el tamaño máximo permitido.")
+
+            ext = Path(photo_name or "evidencia.jpg").suffix.lower() or ".jpg"
+            if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+                ext = ".png" if mime == "image/png" else ".jpg"
+            object_path = f"ordenes/{orden_id}/actividades/{actividad_id}/{uuid4().hex}{ext}"
+            uploaded_bucket = self._storage.upload_object(object_path, photo_bytes, mime)
+            evidence_data = {
+                "tipo_evidencia_id": tipo_id,
+                "bucket": uploaded_bucket,
+                "object_path": object_path,
+                "nombre_archivo": Path(photo_name or f"campo{ext}").name[:120],
+                "mime_type": mime,
+                "tamano_bytes": len(photo_bytes),
+            }
+            try:
+                return self._repository.add_activity_evidence(
+                    cursor, orden_id, actividad_id, actor["id"], clean_moment, evidence_data, act["titulo"]
+                )
+            except Exception:
+                if uploaded_bucket and object_path:
+                    self._storage.delete_object(uploaded_bucket, object_path)
+                raise
+
+    def download_activity_evidence(self, orden_id: UUID, evidencia_id: UUID) -> tuple[bytes, str, str]:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            if actor["rol"] in {"funcionario", "administrador"} and self._channel == "web":
+                pass
+            elif actor["rol"] == "cuadrilla" and self._channel == "movil":
+                orden = self._repository.lock_order(cursor, orden_id)
+                if not self._repository.is_squad_member(cursor, orden["cuadrilla_id"], actor["id"]):
+                    raise OrderForbidden
+            else:
+                raise PermissionDenied
+            ev = self._repository.get_activity_evidence(cursor, orden_id, evidencia_id)
+        data = self._storage.download_object(ev["bucket"], ev["object_path"])
+        return data, ev["mime_type"], ev["nombre_archivo"]

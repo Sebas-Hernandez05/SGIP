@@ -1,9 +1,12 @@
 """HTTP contracts for work orders, compatible squad assignment, and mobile squad read contract."""
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+EvidenceMoment = Literal["antes", "durante", "despues"]
 
 
 class ActivityCreateInput(BaseModel):
@@ -43,6 +46,38 @@ class OrderAssignInput(BaseModel):
     observacion: str | None = Field(default=None, max_length=500, pattern=r"^[^\x00]*$")
 
 
+class ActivityPauseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    motivo: str = Field(min_length=3, max_length=500, pattern=r"^[^\x00]*$")
+
+
+class ActivityFinishInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    observacion: str | None = Field(default=None, max_length=1000, pattern=r"^[^\x00]*$")
+
+
+class ActivityPausePublic(BaseModel):
+    id: UUID
+    actividad_id: UUID
+    pausa_en: datetime
+    reanudacion_en: datetime | None
+    motivo: str
+    pausada_por_nombre: str
+    reanudada_por_nombre: str | None
+
+
+class ActivityEvidencePublic(BaseModel):
+    id: UUID
+    actividad_id: UUID
+    momento: EvidenceMoment
+    nombre_archivo: str
+    mime_type: str
+    tamano_bytes: int
+    creado_en: datetime
+
+
 class ActivityPublic(BaseModel):
     id: UUID
     orden_id: UUID
@@ -53,6 +88,8 @@ class ActivityPublic(BaseModel):
     cierre_en: datetime | None
     observacion: str | None
     creada_en: datetime
+    pausas: list[ActivityPausePublic] = Field(default_factory=list)
+    evidencias: list[ActivityEvidencePublic] = Field(default_factory=list)
 
 
 class OrderHistoryPublic(BaseModel):
@@ -95,6 +132,8 @@ class OrderSummaryPublic(BaseModel):
 
 
 class OrderDetailPublic(OrderSummaryPublic):
+    aceptada_en: datetime | None = None
+    aceptada_por_nombre: str | None = None
     reporte_descripcion: str
     reporte_categoria_nombre: str | None
     reporte_zona_nombre: str | None
