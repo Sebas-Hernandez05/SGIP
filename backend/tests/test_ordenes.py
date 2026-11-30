@@ -19,10 +19,18 @@ def ordenes_db(reports_with_duplicates):
     db_url, stored = reports_with_duplicates
     migrate(db_url, "007_clasificacion_ia.up.sql")
     migrate(db_url, "008_ordenes_trabajo.up.sql")
+    migrate(db_url, "009_operacion_cuadrillas.up.sql")
     try:
         yield db_url, stored
     finally:
         with psycopg.connect(db_url, autocommit=True) as conn:
+            conn.execute("DROP TABLE IF EXISTS pausas_actividad")
+            conn.execute(
+                "DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='evidencias' AND column_name='actividad_id') "
+                "THEN DELETE FROM evidencias WHERE actividad_id IS NOT NULL; END IF; END $$;"
+            )
+            conn.execute("DROP INDEX IF EXISTS idx_evidencias_actividad")
+            conn.execute("ALTER TABLE evidencias DROP CONSTRAINT IF EXISTS chk_evidencias_padre, DROP COLUMN IF EXISTS momento, DROP COLUMN IF EXISTS actividad_id, ALTER COLUMN reporte_id SET NOT NULL")
             conn.execute("DROP TABLE IF EXISTS historial_orden, actividades_orden, orden_capacidades, ordenes_trabajo")
             conn.execute("DROP SEQUENCE IF EXISTS seq_ordenes_codigo")
             conn.execute("DROP TABLE IF EXISTS recomendaciones_ia, ejecuciones_ia")
@@ -271,9 +279,11 @@ def test_mobile_squad_contract_and_permissions(ordenes_db):
 
 def test_concurrency_and_migration_008_rollback(ordenes_db):
     db_url, _ = ordenes_db
-    # Clean rollback on empty 008
+    # Clean rollback on empty 009 -> 008
+    migrate(db_url, "009_operacion_cuadrillas.down.sql")
     migrate(db_url, "008_ordenes_trabajo.down.sql")
     migrate(db_url, "008_ordenes_trabajo.up.sql")
+    migrate(db_url, "009_operacion_cuadrillas.up.sql")
 
     env = seed_operativo(db_url)
     _, cit_email = seed_account(db_url, "ciudadano")
@@ -322,5 +332,6 @@ def test_concurrency_and_migration_008_rollback(ordenes_db):
         assert [h["operacion"] for h in detail["historial"]] == ["creacion", "asignacion", "reasignacion"]
 
     with pytest.raises(psycopg.Error) as exc_info:
+        migrate(db_url, "009_operacion_cuadrillas.down.sql")
         migrate(db_url, "008_ordenes_trabajo.down.sql")
     assert exc_info.value.sqlstate == "55000"

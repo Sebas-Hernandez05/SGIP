@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
-  OrderRequestError, assignOrderSquad, createOrder, getCompatibleSquads,
-  getOrderDetail, listOrderCatalogs, listOrders,
+  OrderRequestError, activityEvidenceUrl, assignOrderSquad, createOrder,
+  getCompatibleSquads, getOrderDetail, listOrderCatalogs, listOrders,
 } from './ordenesApi'
 import type {
   OrderCatalogs, OrderDetail, OrderSummary, SquadCompatibilityPage,
@@ -18,6 +18,39 @@ type PageState =
   | { kind: 'error' }
 
 const dateFmt = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' })
+
+function FieldEvidenceThumb({ ordenId, evidenciaId, label }: { ordenId: string; evidenciaId: string; label: string }) {
+  const [src, setSrc] = useState('')
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    let objectUrl = ''
+    fetch(activityEvidenceUrl(ordenId, evidenciaId), {
+      credentials: 'include',
+      headers: { 'X-SGIP-Canal': 'web' },
+    })
+      .then(res => {
+        if (!res.ok) throw new Error('forbidden')
+        return res.blob()
+      })
+      .then(blob => {
+        objectUrl = URL.createObjectURL(blob)
+        if (active) setSrc(objectUrl)
+      })
+      .catch(() => {
+        if (active) setFailed(true)
+      })
+    return () => {
+      active = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [ordenId, evidenciaId])
+
+  if (failed) return <small>No se pudo cargar {label}.</small>
+  if (!src) return <small>Cargando {label}…</small>
+  return <img src={src} alt={label} style={{ maxWidth: 180, maxHeight: 140, borderRadius: 8, border: '1px solid #dce4dc' }} />
+}
 
 export default function Ordenes() {
   const initialReportId = new URLSearchParams(window.location.search).get('reporte_id') ?? ''
@@ -379,14 +412,59 @@ export default function Ordenes() {
                   <strong>Cuadrilla asignada:</strong> {detail.cuadrilla_nombre ?? 'Sin asignar'}
                 </p>
 
+                {detail.aceptada_en && (
+                  <p>
+                    <strong>Aceptada por cuadrilla:</strong> {detail.aceptada_por_nombre ?? 'Miembro'} · {dateFmt.format(new Date(detail.aceptada_en))}
+                  </p>
+                )}
+
                 {detail.actividades.length > 0 && (
                   <div style={{ marginBottom: 14 }}>
-                    <h3>Actividades ({detail.actividades.length})</h3>
-                    <ul>
+                    <h3>Actividades y avance en campo ({detail.actividades.length})</h3>
+                    <div style={{ display: 'grid', gap: 10 }}>
                       {detail.actividades.map(a => (
-                        <li key={a.id}><strong>{a.titulo}</strong> ({a.estado_codigo}){a.descripcion ? ` — ${a.descripcion}` : ''}</li>
+                        <div key={a.id} style={{ padding: 10, borderRadius: 8, border: '1px solid #dce4dc', background: '#fafcfa' }}>
+                          <div>
+                            <strong>{a.titulo}</strong> · <span className={`accounts-pill ${a.estado_codigo === 'finalizada' ? 'active' : 'inactive'}`}>{a.estado_codigo}</span>
+                          </div>
+                          {a.descripcion && <p style={{ margin: '4px 0 0' }}>{a.descripcion}</p>}
+                          {(a.inicio_en || a.cierre_en) && (
+                            <small style={{ display: 'block', marginTop: 4 }}>
+                              {a.inicio_en ? `Inicio: ${dateFmt.format(new Date(a.inicio_en))}` : ''}
+                              {a.inicio_en && a.cierre_en ? ' · ' : ''}
+                              {a.cierre_en ? `Cierre: ${dateFmt.format(new Date(a.cierre_en))}` : ''}
+                            </small>
+                          )}
+                          {a.observacion && <p style={{ margin: '4px 0 0', fontSize: 13 }}><strong>Cierre:</strong> {a.observacion}</p>}
+                          {a.pausas.length > 0 && (
+                            <div style={{ marginTop: 6, fontSize: 13 }}>
+                              <strong>Pausas ({a.pausas.length}):</strong>
+                              <ul style={{ margin: '4px 0 0 18px' }}>
+                                {a.pausas.map(p => (
+                                  <li key={p.id}>
+                                    {p.motivo} ({dateFmt.format(new Date(p.pausa_en))}
+                                    {p.reanudacion_en ? ` → ${dateFmt.format(new Date(p.reanudacion_en))}` : ' · en pausa'})
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {a.evidencias.length > 0 && (
+                            <div style={{ marginTop: 8 }}>
+                              <strong style={{ fontSize: 13 }}>Evidencias de campo ({a.evidencias.length}):</strong>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
+                                {a.evidencias.map(ev => (
+                                  <div key={ev.id} style={{ display: 'grid', gap: 4 }}>
+                                    <small><strong>{ev.momento.toUpperCase()}</strong> · {ev.nombre_archivo}</small>
+                                    <FieldEvidenceThumb ordenId={detail.id} evidenciaId={ev.id} label={`${ev.momento}: ${ev.nombre_archivo}`} />
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       ))}
-                    </ul>
+                    </div>
                   </div>
                 )}
 

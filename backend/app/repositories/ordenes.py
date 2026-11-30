@@ -203,7 +203,8 @@ class OrdenesRepository:
         row = cursor.execute(
             """
             SELECT o.id, o.codigo, o.reporte_id, o.area_responsable_id, o.cuadrilla_id,
-                   o.estado_codigo, r.zona_id AS reporte_zona_id, r.estado_codigo AS reporte_estado
+                   o.estado_codigo, o.aceptada_por_id, r.zona_id AS reporte_zona_id,
+                   r.estado_codigo AS reporte_estado
             FROM ordenes_trabajo o
             JOIN reportes r ON r.id = o.reporte_id
             WHERE o.id = %s
@@ -426,13 +427,16 @@ class OrdenesRepository:
         row = cursor.execute(
             f"""
             SELECT o.*, r.descripcion AS reporte_descripcion,
+                   rep.aceptada_en,
+                   ac.nombre AS aceptada_por_nombre,
                    cat.nombre AS reporte_categoria_nombre,
                    z.nombre AS reporte_zona_nombre
             FROM ({self._SUMMARY_SELECT}) o
-            JOIN reportes rep ON rep.id = o.reporte_id
-            LEFT JOIN categorias cat ON cat.id = rep.categoria_id
-            LEFT JOIN zonas z ON z.id = rep.zona_id
+            JOIN ordenes_trabajo rep ON rep.id = o.id
+            LEFT JOIN ciudadanos ac ON ac.id = rep.aceptada_por_id
             JOIN reportes r ON r.id = o.reporte_id
+            LEFT JOIN categorias cat ON cat.id = r.categoria_id
+            LEFT JOIN zonas z ON z.id = r.zona_id
             WHERE o.id = %s
             """,
             (orden_id,),
@@ -451,6 +455,38 @@ class OrdenesRepository:
                 (orden_id,),
             ).fetchall()
         )
+        act_ids = [a["id"] for a in actividades]
+        pauses_by_act: dict[UUID, list[dict]] = {aid: [] for aid in act_ids}
+        evids_by_act: dict[UUID, list[dict]] = {aid: [] for aid in act_ids}
+        if act_ids:
+            for p in cursor.execute(
+                """
+                SELECT p.id, p.actividad_id, p.pausa_en, p.reanudacion_en, p.motivo,
+                       u1.nombre AS pausada_por_nombre, u2.nombre AS reanudada_por_nombre
+                FROM pausas_actividad p
+                JOIN ciudadanos u1 ON u1.id = p.pausada_por_id
+                LEFT JOIN ciudadanos u2 ON u2.id = p.reanudada_por_id
+                WHERE p.actividad_id = ANY(%s)
+                ORDER BY p.pausa_en ASC, p.id ASC
+                """,
+                (act_ids,),
+            ).fetchall():
+                pauses_by_act[p["actividad_id"]].append(p)
+            for ev in cursor.execute(
+                """
+                SELECT id, actividad_id, momento, nombre_archivo, mime_type, tamano_bytes, creado_en
+                FROM evidencias
+                WHERE actividad_id = ANY(%s)
+                ORDER BY creado_en ASC, id ASC
+                """,
+                (act_ids,),
+            ).fetchall():
+                evids_by_act[ev["actividad_id"]].append(ev)
+
+        enriched_acts = [
+            {**a, "pausas": pauses_by_act[a["id"]], "evidencias": evids_by_act[a["id"]]}
+            for a in actividades
+        ]
         historial = list(
             cursor.execute(
                 """
@@ -464,7 +500,220 @@ class OrdenesRepository:
                 (orden_id,),
             ).fetchall()
         )
-        return {**row, "capacidades": capacidades, "actividades": actividades, "historial": historial}
+        return {**row, "capacidades": capacidades, "actividades": enriched_acts, "historial": historial}
+
+    def accept_order(self, cursor, orden: dict, actor_id: UUID) -> None:
+        state = orden["estado_codigo"]
+        if state == "aceptada" and orden["aceptada_por_id"] == actor_id:
+            return
+        if state != "asignada":
+            raise OrderConflict("La orden solo puede aceptarse cuando se encuentra en estado asignada.")
+        cursor.execute(
+            """
+            UPDATE ordenes_trabajo
+            SET estado_codigo = 'aceptada',
+                aceptada_en = clock_timestamp(),
+                aceptada_por_id = %s,
+                actualizada_en = clock_timestamp()
+            WHERE id = %s
+            """,
+            (actor_id, orden["id"]),
+        )
+        self._add_history(
+            cursor, orden["id"], actor_id, "aceptacion", "asignada", "aceptada", None,
+            {"cuadrilla_id": str(orden["cuadrilla_id"])},
+        )
+
+    def lock_activity(self, cursor, orden_id: UUID, actividad_id: UUID) -> dict:
+        row = cursor.execute(
+            """
+            SELECT id, orden_id, estado_codigo, actualizada_por_id, titulo, inicio_en, cierre_en
+            FROM actividades_orden
+            WHERE id = %s AND orden_id = %s
+            FOR UPDATE
+            """,
+            (actividad_id, orden_id),
+        ).fetchone()
+        if not row:
+            raise OrderNotFound
+        return row
+
+    def start_activity(self, cursor, orden: dict, act: dict, actor_id: UUID) -> None:
+        if orden["estado_codigo"] not in {"aceptada", "en_proceso", "pausada"}:
+            raise OrderConflict("Debes aceptar la orden antes de iniciar sus actividades.")
+        if act["estado_codigo"] == "en_proceso" and act["actualizada_por_id"] == actor_id:
+            return
+        if act["estado_codigo"] != "pendiente":
+            raise OrderConflict("Solo se puede iniciar una actividad en estado pendiente.")
+        cursor.execute(
+            """
+            UPDATE actividades_orden
+            SET estado_codigo = 'en_proceso',
+                inicio_en = clock_timestamp(),
+                actualizada_por_id = %s
+            WHERE id = %s
+            """,
+            (actor_id, act["id"]),
+        )
+        if orden["estado_codigo"] == "aceptada":
+            cursor.execute(
+                "UPDATE ordenes_trabajo SET estado_codigo = 'en_proceso', actualizada_en = clock_timestamp() WHERE id = %s",
+                (orden["id"],),
+            )
+        self._add_history(
+            cursor, orden["id"], actor_id, "actividad_iniciada", "pendiente", "en_proceso", None,
+            {"actividad_id": str(act["id"]), "titulo": act["titulo"]},
+        )
+
+    def pause_activity(self, cursor, orden: dict, act: dict, actor_id: UUID, motivo: str) -> None:
+        if act["estado_codigo"] != "en_proceso":
+            raise OrderConflict("Solo se puede pausar una actividad que esté en proceso.")
+        cursor.execute(
+            """
+            INSERT INTO pausas_actividad (actividad_id, motivo, pausada_por_id)
+            VALUES (%s, %s, %s)
+            """,
+            (act["id"], motivo, actor_id),
+        )
+        cursor.execute(
+            "UPDATE actividades_orden SET estado_codigo = 'pausada', actualizada_por_id = %s WHERE id = %s",
+            (actor_id, act["id"]),
+        )
+        other_active = cursor.execute(
+            "SELECT 1 FROM actividades_orden WHERE orden_id = %s AND id <> %s AND estado_codigo = 'en_proceso'",
+            (orden["id"], act["id"]),
+        ).fetchone()
+        if not other_active and orden["estado_codigo"] == "en_proceso":
+            cursor.execute(
+                "UPDATE ordenes_trabajo SET estado_codigo = 'pausada', actualizada_en = clock_timestamp() WHERE id = %s",
+                (orden["id"],),
+            )
+        self._add_history(
+            cursor, orden["id"], actor_id, "actividad_pausada", "en_proceso", "pausada", motivo,
+            {"actividad_id": str(act["id"]), "titulo": act["titulo"]},
+        )
+
+    def resume_activity(self, cursor, orden: dict, act: dict, actor_id: UUID) -> None:
+        if act["estado_codigo"] != "pausada":
+            raise OrderConflict("Solo se puede reanudar una actividad que esté pausada.")
+        updated = cursor.execute(
+            """
+            UPDATE pausas_actividad
+            SET reanudacion_en = clock_timestamp(),
+                reanudada_por_id = %s
+            WHERE actividad_id = %s AND reanudacion_en IS NULL
+            RETURNING id
+            """,
+            (actor_id, act["id"]),
+        ).fetchone()
+        if not updated:
+            raise OrderConflict("No existe una pausa abierta para reanudar.")
+        cursor.execute(
+            "UPDATE actividades_orden SET estado_codigo = 'en_proceso', actualizada_por_id = %s WHERE id = %s",
+            (actor_id, act["id"]),
+        )
+        if orden["estado_codigo"] in {"pausada", "aceptada"}:
+            cursor.execute(
+                "UPDATE ordenes_trabajo SET estado_codigo = 'en_proceso', actualizada_en = clock_timestamp() WHERE id = %s",
+                (orden["id"],),
+            )
+        self._add_history(
+            cursor, orden["id"], actor_id, "actividad_reanudada", "pausada", "en_proceso", None,
+            {"actividad_id": str(act["id"]), "titulo": act["titulo"]},
+        )
+
+    def finish_activity(self, cursor, orden: dict, act: dict, actor_id: UUID, observacion: str | None) -> None:
+        if act["estado_codigo"] == "finalizada" and act["actualizada_por_id"] == actor_id:
+            return
+        if act["estado_codigo"] != "en_proceso":
+            raise OrderConflict("Solo se puede finalizar una actividad que esté en proceso.")
+        cursor.execute(
+            """
+            UPDATE actividades_orden
+            SET estado_codigo = 'finalizada',
+                cierre_en = clock_timestamp(),
+                observacion = %s,
+                actualizada_por_id = %s
+            WHERE id = %s
+            """,
+            (observacion, actor_id, act["id"]),
+        )
+        self._add_history(
+            cursor, orden["id"], actor_id, "actividad_finalizada", "en_proceso", "finalizada", observacion,
+            {"actividad_id": str(act["id"]), "titulo": act["titulo"]},
+        )
+        pending_other = cursor.execute(
+            "SELECT 1 FROM actividades_orden WHERE orden_id = %s AND estado_codigo <> 'finalizada'",
+            (orden["id"],),
+        ).fetchone()
+        if not pending_other and orden["estado_codigo"] != "finalizada":
+            prev_ord_state = orden["estado_codigo"]
+            cursor.execute(
+                "UPDATE ordenes_trabajo SET estado_codigo = 'finalizada', actualizada_en = clock_timestamp() WHERE id = %s",
+                (orden["id"],),
+            )
+            self._add_history(
+                cursor, orden["id"], actor_id, "cambio_estado", prev_ord_state, "finalizada",
+                "Todas las actividades de la orden fueron finalizadas.",
+                {"reporte_conservado": True},
+            )
+
+    def add_activity_evidence(
+        self,
+        cursor,
+        orden_id: UUID,
+        actividad_id: UUID,
+        actor_id: UUID,
+        momento: str,
+        evidence_data: dict,
+        titulo: str,
+    ) -> dict:
+        row = cursor.execute(
+            """
+            INSERT INTO evidencias (
+                id, reporte_id, actividad_id, momento, tipo_evidencia_id, subido_por,
+                bucket, object_path, nombre_archivo, mime_type, tamano_bytes
+            )
+            VALUES (gen_random_uuid(), NULL, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id, actividad_id, momento, nombre_archivo, mime_type, tamano_bytes, creado_en
+            """,
+            (
+                actividad_id,
+                momento,
+                evidence_data["tipo_evidencia_id"],
+                actor_id,
+                evidence_data["bucket"],
+                evidence_data["object_path"],
+                evidence_data["nombre_archivo"],
+                evidence_data["mime_type"],
+                evidence_data["tamano_bytes"],
+            ),
+        ).fetchone()
+        self._add_history(
+            cursor, orden_id, actor_id, "evidencia_campo", None, None, None,
+            {
+                "actividad_id": str(actividad_id),
+                "titulo": titulo,
+                "momento": momento,
+                "evidencia_id": str(row["id"]),
+                "nombre_archivo": row["nombre_archivo"],
+            },
+        )
+        return row
+
+    def get_activity_evidence(self, cursor, orden_id: UUID, evidencia_id: UUID) -> dict:
+        row = cursor.execute(
+            """
+            SELECT e.id, e.bucket, e.object_path, e.mime_type, e.nombre_archivo
+            FROM evidencias e
+            JOIN actividades_orden a ON a.id = e.actividad_id
+            WHERE e.id = %s AND a.orden_id = %s
+            """,
+            (evidencia_id, orden_id),
+        ).fetchone()
+        if not row:
+            raise OrderNotFound
+        return row
 
     def is_squad_member(self, cursor, cuadrilla_id: UUID | None, usuario_id: UUID) -> bool:
         if cuadrilla_id is None:

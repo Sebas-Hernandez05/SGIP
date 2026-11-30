@@ -4,19 +4,21 @@ from contextlib import contextmanager
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
 
 from app.controllers.sessions import (
     CHANNEL_DENIED, NO_STORE, UNAUTHORIZED, UNAVAILABLE, SessionAccess,
     get_access, get_service, presented_token, security_problem,
 )
 from app.core.database import DatabaseUnavailable
+from app.core.storage import StorageUnavailable, SupabaseStorageClient
 from app.repositories.ordenes import (
     OrdenesRepository, OrderConflict, OrderForbidden, OrderNotFound, OrderRuleError,
 )
 from app.repositories.reportes import ReportNotFound
 from app.repositories.sessions import SessionRejected
 from app.schemas.ordenes import (
+    ActivityEvidencePublic, ActivityFinishInput, ActivityPauseInput,
     OrderAssignInput, OrderCreateInput, OrderDetailPublic, OrderListPage, SquadCompatibilityPage,
 )
 from app.services.accounts import PermissionDenied
@@ -37,6 +39,7 @@ def get_ordenes_service(
         presented_token(request, access.channel),
         access.channel,
         access.verified,
+        SupabaseStorageClient(),
     )
 
 
@@ -57,7 +60,7 @@ def order_response(response: Response):
         raise security_problem(409, str(error)) from None
     except OrderRuleError as error:
         raise security_problem(422, str(error)) from None
-    except DatabaseUnavailable:
+    except (DatabaseUnavailable, StorageUnavailable):
         raise security_problem(503, UNAVAILABLE) from None
 
 
@@ -87,6 +90,98 @@ def get_my_squad_order_detail(
 ):
     with order_response(response):
         return service.get_my_squad_order_detail(orden_id)
+
+
+@router.post("/mias/{orden_id}/aceptar", response_model=OrderDetailPublic)
+def accept_my_order(
+    orden_id: UUID,
+    response: Response,
+    service: Annotated[OrdenesService, Depends(get_ordenes_service)],
+):
+    with order_response(response):
+        return service.accept_my_order(orden_id)
+
+
+@router.post("/mias/{orden_id}/actividades/{actividad_id}/iniciar", response_model=OrderDetailPublic)
+def start_activity(
+    orden_id: UUID,
+    actividad_id: UUID,
+    response: Response,
+    service: Annotated[OrdenesService, Depends(get_ordenes_service)],
+):
+    with order_response(response):
+        return service.start_activity(orden_id, actividad_id)
+
+
+@router.post("/mias/{orden_id}/actividades/{actividad_id}/pausar", response_model=OrderDetailPublic)
+def pause_activity(
+    orden_id: UUID,
+    actividad_id: UUID,
+    payload: ActivityPauseInput,
+    response: Response,
+    service: Annotated[OrdenesService, Depends(get_ordenes_service)],
+):
+    with order_response(response):
+        return service.pause_activity(orden_id, actividad_id, payload)
+
+
+@router.post("/mias/{orden_id}/actividades/{actividad_id}/reanudar", response_model=OrderDetailPublic)
+def resume_activity(
+    orden_id: UUID,
+    actividad_id: UUID,
+    response: Response,
+    service: Annotated[OrdenesService, Depends(get_ordenes_service)],
+):
+    with order_response(response):
+        return service.resume_activity(orden_id, actividad_id)
+
+
+@router.post("/mias/{orden_id}/actividades/{actividad_id}/finalizar", response_model=OrderDetailPublic)
+def finish_activity(
+    orden_id: UUID,
+    actividad_id: UUID,
+    payload: ActivityFinishInput,
+    response: Response,
+    service: Annotated[OrdenesService, Depends(get_ordenes_service)],
+):
+    with order_response(response):
+        return service.finish_activity(orden_id, actividad_id, payload)
+
+
+@router.post(
+    "/mias/{orden_id}/actividades/{actividad_id}/evidencias",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ActivityEvidencePublic,
+)
+async def upload_activity_evidence(
+    orden_id: UUID,
+    actividad_id: UUID,
+    response: Response,
+    service: Annotated[OrdenesService, Depends(get_ordenes_service)],
+    momento: Annotated[str, Form()],
+    foto: Annotated[UploadFile, File()],
+):
+    photo_bytes = await foto.read()
+    with order_response(response):
+        return service.upload_activity_evidence(
+            orden_id, actividad_id, momento, photo_bytes, foto.filename, foto.content_type
+        )
+
+
+@router.get("/{orden_id}/evidencias/{evidencia_id}")
+def download_activity_evidence(
+    orden_id: UUID,
+    evidencia_id: UUID,
+    response: Response,
+    service: Annotated[OrdenesService, Depends(get_ordenes_service)],
+):
+    with order_response(response):
+        data, mime, filename = service.download_activity_evidence(orden_id, evidencia_id)
+        return Response(
+            content=data,
+            media_type=mime,
+            headers={**NO_STORE, "Content-Disposition": f'inline; filename="{filename}"'},
+        )
 
 
 @router.get("", response_model=OrderListPage)

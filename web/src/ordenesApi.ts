@@ -2,6 +2,26 @@ import { apiUrl } from './api'
 
 export type OrderCapacityRef = { id: string; nombre: string }
 
+export type ActivityPause = {
+  id: string
+  actividad_id: string
+  pausa_en: string
+  reanudacion_en: string | null
+  motivo: string
+  pausada_por_nombre: string
+  reanudada_por_nombre: string | null
+}
+
+export type ActivityEvidence = {
+  id: string
+  actividad_id: string
+  momento: 'antes' | 'durante' | 'despues'
+  nombre_archivo: string
+  mime_type: string
+  tamano_bytes: number
+  creado_en: string
+}
+
 export type OrderActivity = {
   id: string
   orden_id: string
@@ -12,6 +32,8 @@ export type OrderActivity = {
   cierre_en: string | null
   observacion: string | null
   creada_en: string
+  pausas: ActivityPause[]
+  evidencias: ActivityEvidence[]
 }
 
 export type OrderHistory = {
@@ -49,6 +71,8 @@ export type OrderSummary = {
 }
 
 export type OrderDetail = OrderSummary & {
+  aceptada_en: string | null
+  aceptada_por_nombre: string | null
   reporte_descripcion: string
   reporte_categoria_nombre: string | null
   reporte_zona_nombre: string | null
@@ -163,6 +187,10 @@ export async function getCompatibleSquads(
     headers: WEB_HEADERS,
   })
   return parseJson(res)
+}
+
+export function activityEvidenceUrl(ordenId: string, evidenciaId: string): string {
+  return apiUrl(`/api/v1/ordenes/${ordenId}/evidencias/${evidenciaId}`)
 }
 
 export async function assignOrderSquad(

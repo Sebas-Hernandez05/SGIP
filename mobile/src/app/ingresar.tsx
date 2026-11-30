@@ -166,6 +166,13 @@ export default function SignInScreen() {
                   </Pressable>
                 </Link>
               )}
+              {session.usuario.rol === 'cuadrilla' && (
+                <Link href={'/ordenes' as never} asChild>
+                  <Pressable style={StyleSheet.flatten([styles.secondary, { marginBottom: 12 }])}>
+                    <Text style={styles.secondaryText}>Órdenes de mi cuadrilla</Text>
+                  </Pressable>
+                </Link>
+              )}
               {!!problem && <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.problem}>{problem}</Text>}
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy}
                 onPress={() => void signOut()} style={[styles.primary, busy && styles.disabled]}>
