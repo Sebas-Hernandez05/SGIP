@@ -5,6 +5,7 @@ import Accounts from './Accounts'
 import ClasificacionIA from './ClasificacionIA'
 import Duplicados from './Duplicados'
 import Login from './Login'
+import Ordenes from './Ordenes'
 import Parametrizacion from './Parametrizacion'
 import Reportes from './Reportes'
 import './App.css'
@@ -96,6 +97,7 @@ function App() {
   if (view === 'gestion-reportes') return <Reportes mode="funcionario" />
   if (view === 'ia') return <ClasificacionIA />
   if (view === 'duplicados') return <Duplicados />
+  if (view === 'ordenes') return <Ordenes />
 
   return (
     <>

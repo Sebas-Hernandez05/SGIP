@@ -1,0 +1,147 @@
+"""Business logic for work orders and compatible squad assignment (RF-037..RF-041, RF-046, RR-06, RR-07)."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from uuid import UUID
+
+from app.repositories.ordenes import OrdenesRepository, OrderForbidden, OrderRuleError
+from app.schemas.ordenes import OrderAssignInput, OrderCreateInput
+from app.services.accounts import PermissionDenied
+from app.services.sessions import SessionService
+
+
+class OrdenesService:
+    def __init__(
+        self,
+        repository: OrdenesRepository,
+        sessions: SessionService,
+        token: str | None,
+        channel: str,
+        verified: bool,
+    ) -> None:
+        self._repository = repository
+        self._sessions = sessions
+        self._token = token
+        self._channel = channel
+        self._verified = verified
+
+    def _require_staff_web(self, actor: dict) -> None:
+        if actor["rol"] not in {"funcionario", "administrador"} or self._channel != "web":
+            raise PermissionDenied
+
+    def _require_squad_mobile(self, actor: dict) -> None:
+        if actor["rol"] != "cuadrilla" or self._channel != "movil":
+            raise PermissionDenied
+
+    def list_catalogs(self) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            self._require_staff_web(actor)
+            return self._repository.list_catalogs(cursor)
+
+    def list_orders(self, reporte_id: UUID | None = None, estado: str | None = None) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            self._require_staff_web(actor)
+            return {"items": self._repository.list_orders(cursor, reporte_id, estado)}
+
+    def create_order(self, payload: OrderCreateInput) -> dict:
+        target_dt = payload.fecha_objetivo
+        if target_dt.tzinfo is None:
+            target_dt = target_dt.replace(tzinfo=timezone.utc)
+        now_utc = datetime.now(timezone.utc)
+        if target_dt < now_utc - timedelta(minutes=5):
+            raise OrderRuleError("La fecha objetivo de atención no puede estar en el pasado.")
+
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            self._require_staff_web(actor)
+            report = self._repository.get_report_for_order(cursor, payload.reporte_id)
+            if report["prioridad_id"] is None:
+                raise OrderRuleError(
+                    "El reporte asociado debe tener una prioridad asignada antes de crear la orden de trabajo."
+                )
+
+            if payload.area_responsable_id is not None:
+                self._repository.validate_area(cursor, payload.area_responsable_id)
+            self._repository.validate_capacities(cursor, payload.capacidad_ids)
+
+            orden_id = self._repository.create_order(
+                cursor,
+                actor_id=actor["id"],
+                reporte_id=payload.reporte_id,
+                prioridad_id=report["prioridad_id"],
+                area_responsable_id=payload.area_responsable_id,
+                fecha_objetivo=target_dt,
+                recursos_requeridos=payload.recursos_requeridos,
+                capacity_ids=payload.capacidad_ids,
+                actividades=[a.model_dump() for a in payload.actividades],
+                observacion=payload.observacion,
+                reporte_estado=report["estado_codigo"],
+            )
+
+            if payload.cuadrilla_id is not None:
+                orden = self._repository.lock_order(cursor, orden_id)
+                self._repository.assign_squad(
+                    cursor,
+                    orden=orden,
+                    cuadrilla_id=payload.cuadrilla_id,
+                    area_responsable_id=payload.area_responsable_id,
+                    actor_id=actor["id"],
+                    observacion=payload.observacion,
+                )
+
+            return self._repository.get_order_detail(cursor, orden_id)
+
+    def get_order_detail(self, orden_id: UUID) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            self._require_staff_web(actor)
+            return self._repository.get_order_detail(cursor, orden_id)
+
+    def compatible_squads(self, orden_id: UUID, area_responsable_id: UUID | None = None) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            self._require_staff_web(actor)
+            orden = self._repository.lock_order(cursor, orden_id)
+            effective_area = area_responsable_id or orden["area_responsable_id"]
+            if area_responsable_id is not None:
+                self._repository.validate_area(cursor, area_responsable_id)
+            req_caps = self._repository.get_order_required_capacities(cursor, orden_id)
+            items = self._repository.evaluate_squads(
+                cursor,
+                area_responsable_id=effective_area,
+                required_caps=req_caps,
+                reporte_zona_id=orden["reporte_zona_id"],
+            )
+            return {
+                "orden_id": orden_id,
+                "area_responsable_id": effective_area,
+                "capacidades_requeridas": req_caps,
+                "items": items,
+            }
+
+    def assign_squad(self, orden_id: UUID, payload: OrderAssignInput) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            self._require_staff_web(actor)
+            if payload.area_responsable_id is not None:
+                self._repository.validate_area(cursor, payload.area_responsable_id)
+            orden = self._repository.lock_order(cursor, orden_id)
+            self._repository.assign_squad(
+                cursor,
+                orden=orden,
+                cuadrilla_id=payload.cuadrilla_id,
+                area_responsable_id=payload.area_responsable_id,
+                actor_id=actor["id"],
+                observacion=payload.observacion,
+            )
+            return self._repository.get_order_detail(cursor, orden_id)
+
+    def list_my_squad_orders(self) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            self._require_squad_mobile(actor)
+            return {"items": self._repository.list_orders_for_squad_member(cursor, actor["id"])}
+
+    def get_my_squad_order_detail(self, orden_id: UUID) -> dict:
+        with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
+            self._require_squad_mobile(actor)
+            detail = self._repository.get_order_detail(cursor, orden_id)
+            if not self._repository.is_squad_member(cursor, detail["cuadrilla_id"], actor["id"]):
+                raise OrderForbidden
+            return detail

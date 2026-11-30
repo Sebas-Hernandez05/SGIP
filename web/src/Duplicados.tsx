@@ -218,6 +218,7 @@ export default function Duplicados() {
           <a className="accounts-profile" href="?vista=gestion-reportes">Gestión de reportes</a>
           <a className="accounts-profile" href="?vista=ia">Clasificación IA</a>
           <a className="accounts-current" href="?vista=duplicados" aria-current="page">Posibles duplicados</a>
+          <a className="accounts-profile" href="?vista=ordenes">Órdenes de trabajo</a>
         </nav>
         <a className="accounts-profile" href="?vista=ingresar">Mi sesión</a>
       </aside>
