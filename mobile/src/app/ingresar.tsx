@@ -158,6 +158,13 @@ export default function SignInScreen() {
               <Text style={styles.intro}>Comprobando sesión…</Text>
             </View> : session ? <>
               <Text style={styles.intro}>{roleNames[session.usuario.rol] ?? session.usuario.rol} · {session.usuario.correo}</Text>
+              {session.usuario.rol === 'ciudadano' && (
+                <Link href={'/reportes' as never} asChild>
+                  <Pressable style={[styles.secondary, { marginBottom: 12 }]}>
+                    <Text style={styles.secondaryText}>Mis reportes urbanos</Text>
+                  </Pressable>
+                </Link>
+              )}
               {!!problem && <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.problem}>{problem}</Text>}
               <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy, busy }} disabled={busy}
                 onPress={() => void signOut()} style={[styles.primary, busy && styles.disabled]}>
