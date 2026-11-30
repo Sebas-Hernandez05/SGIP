@@ -1,5 +1,6 @@
 import { Link } from 'expo-router';
 import { useRef, useState } from 'react';
+import type { ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { registerCitizen } from '@/services/registration';
@@ -16,7 +17,7 @@ export default function RegistrationScreen() {
   const [focused, setFocused] = useState<Field | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const sending = useRef(false);
-  const inputs = useRef<Partial<Record<Field, TextInput | null>>>({});
+  const inputs = useRef<Partial<Record<Field, ComponentRef<typeof TextInput> | null>>>({});
 
   async function submit() {
     if (sending.current) return;

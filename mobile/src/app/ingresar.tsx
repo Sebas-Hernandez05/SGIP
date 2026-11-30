@@ -1,6 +1,7 @@
 import { Link, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -34,8 +35,8 @@ export default function SignInScreen() {
   const [retryCheck, setRetryCheck] = useState(false);
   const [problem, setProblem] = useState('');
   const [notice, setNotice] = useState('');
-  const emailInput = useRef<TextInput>(null);
-  const passwordInput = useRef<TextInput>(null);
+  const emailInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
   const working = useRef(false);
 
   const reportError = useCallback((error: unknown) => {
