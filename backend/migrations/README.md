@@ -15,6 +15,7 @@ psql -X -v ON_ERROR_STOP=1 -f backend/migrations/003_gestion_cuentas.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/004_parametrizacion.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/005_reportes.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/006_duplicados.up.sql
+psql -X -v ON_ERROR_STOP=1 -f backend/migrations/007_clasificacion_ia.up.sql
 ```
 
 En una base con `001` aplicada, ejecuta las migraciones pendientes en orden

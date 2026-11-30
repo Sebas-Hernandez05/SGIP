@@ -216,6 +216,7 @@ export default function Duplicados() {
         <a className="brand" href="/" aria-label="SGIP, inicio"><span className="logo" aria-hidden="true">↗</span> SGIP</a>
         <nav aria-label="Gestión de reportes" className="dup-nav">
           <a className="accounts-profile" href="?vista=gestion-reportes">Gestión de reportes</a>
+          <a className="accounts-profile" href="?vista=ia">Clasificación IA</a>
           <a className="accounts-current" href="?vista=duplicados" aria-current="page">Posibles duplicados</a>
         </nav>
         <a className="accounts-profile" href="?vista=ingresar">Mi sesión</a>

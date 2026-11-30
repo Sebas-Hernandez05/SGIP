@@ -6,6 +6,7 @@ import {
 } from './reportesApi'
 import type { ReportCatalogs, ReportDetail, ReportSummary } from './reportesApi'
 import EvidencePreview from './EvidencePreview'
+import ReportAIPanel from './ReportAIPanel'
 import './Accounts.css'
 import './Parametrizacion.css'
 import './Reportes.css'
@@ -22,6 +23,9 @@ const dateFmt = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyl
 const duplicateHistory: Record<string, string> = {
   duplicidad_confirmada: 'Duplicidad confirmada',
   duplicidad_descartada: 'Coincidencia descartada',
+  ia_aceptada: 'Recomendación IA aceptada',
+  ia_modificada: 'Recomendación IA modificada',
+  ia_rechazada: 'Recomendación IA rechazada',
 }
 
 export default function Reportes({ mode }: { mode: Mode }) {
@@ -197,6 +201,7 @@ export default function Reportes({ mode }: { mode: Mode }) {
           ) : (
             <>
               <a className="accounts-current" href="?vista=gestion-reportes" aria-current="page">Gestión de reportes</a>
+              <a className="accounts-profile" href="?vista=ia">Clasificación IA</a>
               <a className="accounts-profile" href="?vista=duplicados">Posibles duplicados</a>
             </>
           )}
@@ -358,6 +363,14 @@ export default function Reportes({ mode }: { mode: Mode }) {
                   </div>
 
                   <div>
+                    {mode === 'funcionario' && page.catalogs && (
+                      <ReportAIPanel
+                        reportId={detail.id}
+                        currentZonaId={detail.zona_id}
+                        catalogs={page.catalogs}
+                        onClassified={() => reload(detail.id)}
+                      />
+                    )}
                     {mode === 'funcionario' && page.catalogs && (
                       <div style={{ marginBottom: 20, padding: 14, border: '1px solid #dce4dc', borderRadius: 12 }}>
                         <h3>Clasificación manual (RF-023)</h3>
