@@ -6,7 +6,7 @@ Los scripts preparan el backend, la web y Expo con los manifiestos y lockfiles d
 
 - Windows x64 y PowerShell 7.4 o posterior. La verificación se hizo en Windows compilación 26300 y PowerShell 7.6.9. [PowerShell para Windows](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows)
 - Git para Windows y Node.js 24.x desde 24.3, con npm disponible en el `PATH`. La verificación usó Git 2.53.0.windows.2, Node.js 24.21.0 y npm 11.19.0. [Git](https://git-scm.com/download/win) · [Node.js](https://nodejs.org/en/download)
-- El script descarga CPython 3.13.17 x64 de NuGet y PostgreSQL 16.16 x64 de EDB, y verifica sus sumas SHA-256. Expo SDK 57 y su CLI se instalan con el lockfile móvil. [CPython en Windows](https://docs.python.org/3.13/using/windows.html#the-nuget-org-packages) · [Binarios de EDB](https://www.enterprisedb.com/download-postgresql-binaries) · [Expo SDK 57](https://docs.expo.dev/versions/v57.0.0/)
+- El script puede descargar CPython 3.13.17 x64 de NuGet y PostgreSQL 16.16 x64 de EDB, y verifica sus sumas SHA-256. Expo SDK 58 y su CLI se instalan con el lockfile móvil de la base integrada. [CPython en Windows](https://docs.python.org/3.13/using/windows.html#the-nuget-org-packages) · [Binarios de EDB](https://www.enterprisedb.com/download-postgresql-binaries) · [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/)
 
 ## Preparación
 
@@ -18,6 +18,13 @@ $runtime = Join-Path (Split-Path -Parent (Get-Location).Path) 'SGIP-runtime'
 ```
 
 Para reutilizar archivos oficiales previamente descargados, añade `-ArchiveCache <ruta>`. El directorio debe contener `python-3.13.17.zip` y `postgresql-16.16-2-windows-x64-binaries.zip`. Se verifica la integridad antes de usar los archivos. Los clientes siguen usando `npm ci` y el backend instala `requirements.txt`.
+
+Si las herramientas y el clúster ya funcionan, reutilízalos. En la nueva
+copia de trabajo crea un entorno virtual de Python 3.13.17, instala
+`backend/requirements.txt` y ejecuta `npm ci` en `web/` y `mobile/`.
+Comprueba el esquema de la base local dedicada, respáldala y aplica solo
+las [migraciones pendientes 001 a 005](../backend/migrations/README.md).
+El script de preparación inicial aplica la 001 en una base nueva.
 
 ## Arranque
 
@@ -51,7 +58,9 @@ Remove-Item Env:VITE_API_URL
 Push-Location mobile
 npm.cmd run lint
 & .\node_modules\.bin\tsc.cmd --noEmit
-node --test tests/registration.test.mjs
+node --test tests/*.test.mjs
+& .\node_modules\.bin\expo.cmd install --check
+npx --yes expo-doctor
 $env:EXPO_PUBLIC_API_URL = 'https://api.sgip.example'
 & .\node_modules\.bin\expo.cmd export --platform android --max-workers 2 --output-dir (Join-Path $runtime 'expo-android')
 & .\node_modules\.bin\expo.cmd export --platform web --max-workers 2 --output-dir (Join-Path $runtime 'expo-web')
@@ -74,6 +83,7 @@ El resultado se escribe en `registro-resultados.json` en el runtime. Las cuentas
 
 ## Verificaciones posteriores
 
-- **Android físico.** La prueba en dispositivo con Expo Go compatible con SDK 57 se programó para la verificación de RF-002. El manifiesto y el bundle Android de Metro y su exportación ya se comprobaron. [Configuración de Expo para dispositivos](https://docs.expo.dev/get-started/set-up-your-environment/)
-- **Supabase Storage y Gemini.** Desde el equipo se verificó salida HTTPS a Supabase Management y a Gemini, con HTTP 401 y 403 respectivamente en consultas sin credenciales. La prueba autenticada de Storage en un proyecto y bucket de pruebas, y la de Gemini con datos ficticios, corresponden a sus respectivas etapas. Sus credenciales se configuran únicamente en el backend mediante variables de proceso o un gestor de secretos. [Supabase Storage](https://supabase.com/docs/guides/storage) · [Claves de Gemini](https://ai.google.dev/gemini-api/docs/api-key)
+- **Reportes en dispositivo.** Usa Expo Go compatible con SDK 58, una API HTTPS y datos ficticios. Consulta la evidencia transferida de macOS e iPhone y los casos físicos pendientes en la [traza de reportes](../.trace/SGIP-REPORTES.md).
+- **Supabase Storage.** Introduce `SUPABASE_URL` y `SUPABASE_SECRET_KEY` directamente en el archivo local `backend/.env` y conserva `SUPABASE_STORAGE_BUCKET=sgip-evidencias`. Comprueba la exclusión con `git check-ignore -- backend/.env`. La configuración se carga solo al proceso del backend. Para las pruebas de reportes, inicia Uvicorn y Vite con TLS de prueba vigente y configura la URL de la API por HTTPS en ambos clientes. [Supabase Storage](https://supabase.com/docs/guides/storage)
+- **Gemini.** La prueba autenticada con datos ficticios corresponde a la etapa de su integración. [Claves de Gemini](https://ai.google.dev/gemini-api/docs/api-key)
 - **Dependencias.** Los hallazgos, alcance de exposición y propuestas selectivas se registran en la [evaluación de compatibilidad y dependencias](compatibilidad-entorno-local.md).
