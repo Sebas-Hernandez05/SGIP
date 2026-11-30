@@ -12,6 +12,16 @@ from app.services.accounts import PermissionDenied
 from app.services.sessions import Channel, SessionService
 
 
+def _valid_image_signature(content: bytes, mime: str) -> bool:
+    if mime == "image/jpeg":
+        return content.startswith(b"\xff\xd8\xff")
+    if mime == "image/png":
+        return content.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/webp":
+        return len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP"
+    return True
+
+
 class ReportesService:
     def __init__(
         self,
@@ -84,6 +94,8 @@ class ReportesService:
                 mime = (photo_mime or "").strip().lower()
                 if mime not in allowed_mimes:
                     raise ReportRuleError("Formato de fotografía no admitido por la parametrización vigente.")
+                if not _valid_image_signature(photo_bytes, mime):
+                    raise ReportRuleError("El contenido del archivo no corresponde a una imagen válida.")
                 if len(photo_bytes) > max_bytes:
                     raise ReportRuleError("La fotografía supera el tamaño máximo permitido.")
 

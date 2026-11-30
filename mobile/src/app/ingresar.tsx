@@ -1,6 +1,7 @@
 import { Link, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -34,8 +35,8 @@ export default function SignInScreen() {
   const [retryCheck, setRetryCheck] = useState(false);
   const [problem, setProblem] = useState('');
   const [notice, setNotice] = useState('');
-  const emailInput = useRef<TextInput>(null);
-  const passwordInput = useRef<TextInput>(null);
+  const emailInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
   const working = useRef(false);
 
   const reportError = useCallback((error: unknown) => {
@@ -160,7 +161,7 @@ export default function SignInScreen() {
               <Text style={styles.intro}>{roleNames[session.usuario.rol] ?? session.usuario.rol} · {session.usuario.correo}</Text>
               {session.usuario.rol === 'ciudadano' && (
                 <Link href={'/reportes' as never} asChild>
-                  <Pressable style={[styles.secondary, { marginBottom: 12 }]}>
+                  <Pressable style={StyleSheet.flatten([styles.secondary, { marginBottom: 12 }])}>
                     <Text style={styles.secondaryText}>Mis reportes urbanos</Text>
                   </Pressable>
                 </Link>

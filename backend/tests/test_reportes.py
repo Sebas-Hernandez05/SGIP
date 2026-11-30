@@ -92,6 +92,14 @@ def test_create_report_cross_channel_and_photo_only_rules(reports_db):
     )
     assert bad_mime.status_code == 422
 
+    bad_magic = mob.post(
+        BASE,
+        data={"ubicacion_texto": "Calle 14 # 8-20", "descripcion": ""},
+        files={"foto": ("falsa.png", b"NOT_A_REAL_PNG", "image/png")},
+        headers=bearer(token),
+    )
+    assert bad_magic.status_code == 422
+
     created = mob.post(
         BASE,
         data={"ubicacion_texto": "Av. 30 de Agosto # 42-10", "latitud": "4.8133", "longitud": "-75.6961", "descripcion": ""},

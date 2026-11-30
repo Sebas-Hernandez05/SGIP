@@ -30,14 +30,19 @@ export class MobileReportError extends Error {
   }
 }
 
-function authHeaders(auth: MobileReportAuth): Record<string, string> {
+export function authHeaders(auth: MobileReportAuth): Record<string, string> {
   if (auth.canal === 'web') return { 'X-SGIP-Canal': 'web' };
   return { 'X-SGIP-Canal': 'movil', Authorization: `Bearer ${auth.token}` };
 }
 
+export function evidenceImageUrl(reportId: string, evidenceId: string): string {
+  return apiUrl(`/api/v1/reportes/${reportId}/evidencias/${evidenceId}`, 'reportes');
+}
+
 async function fetchJson<T>(path: string, auth: MobileReportAuth, init: RequestInit = {}): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const isMultipart = typeof FormData !== 'undefined' && init.body instanceof FormData;
+  const timer = setTimeout(() => controller.abort(), isMultipart ? 45000 : 15000);
   try {
     const headers: Record<string, string> = { ...authHeaders(auth) };
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
@@ -50,7 +55,13 @@ async function fetchJson<T>(path: string, auth: MobileReportAuth, init: RequestI
     if (!res.ok) {
       if (res.status === 401) throw new MobileReportError(401, 'Tu sesión expiró. Ingresa nuevamente.');
       if (res.status === 403) throw new MobileReportError(403, 'No tienes permiso para realizar esta acción.');
-      if (res.status === 422) throw new MobileReportError(422, 'Revisa la ubicación, descripción o fotografía.');
+      if (res.status === 422) {
+        const body = await res.json().catch(() => null) as { detail?: unknown } | null;
+        const msg = typeof body?.detail === 'string' && body.detail
+          ? body.detail
+          : 'Revisa la ubicación, descripción o fotografía.';
+        throw new MobileReportError(422, msg);
+      }
       throw new MobileReportError(res.status, 'El servicio no está disponible en este momento.');
     }
     return (await res.json()) as T;

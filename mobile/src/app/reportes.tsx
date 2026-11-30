@@ -9,8 +9,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  addMobileReportComment, createMobileReport, getMobileReportDetail, listMyMobileReports,
-  type MobileReportAuth, type MobileReportDetail, type MobileReportSummary,
+  addMobileReportComment, authHeaders, createMobileReport, evidenceImageUrl, getMobileReportDetail,
+  listMyMobileReports, type MobileReportAuth, type MobileReportDetail, type MobileReportSummary,
 } from '@/services/reportes';
 
 const tokenKey = 'sgip.session';
@@ -25,6 +25,7 @@ async function resolveAuth(): Promise<MobileReportAuth | null> {
 export default function MobileReportsScreen() {
   const [items, setItems] = useState<MobileReportSummary[]>([]);
   const [detail, setDetail] = useState<MobileReportDetail | null>(null);
+  const [sessionAuth, setSessionAuth] = useState<MobileReportAuth | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,6 +43,7 @@ export default function MobileReportsScreen() {
     setError('');
     try {
       const auth = await resolveAuth();
+      setSessionAuth(auth);
       if (!auth) {
         setError('Inicia sesión como ciudadano para consultar o registrar reportes.');
         setItems([]);
@@ -86,15 +88,22 @@ export default function MobileReportsScreen() {
         setError('Permiso requerido para adjuntar fotografía.');
         return;
       }
+      const pickerOpts: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ['images'],
+        quality: 0.7,
+        exif: false,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      };
       const res = useCamera
-        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 })
-        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+        ? await ImagePicker.launchCameraAsync(pickerOpts)
+        : await ImagePicker.launchImageLibraryAsync(pickerOpts);
       if (res.canceled || !res.assets[0]) return;
       const asset = res.assets[0];
+      const rawMime = (asset.mimeType ?? 'image/jpeg').toLowerCase();
       setPhoto({
         uri: asset.uri,
         name: asset.fileName ?? 'evidencia.jpg',
-        type: asset.mimeType ?? 'image/jpeg',
+        type: rawMime === 'image/jpg' ? 'image/jpeg' : rawMime,
       });
     } catch {
       setError('No fue posible seleccionar la fotografía.');
@@ -108,6 +117,7 @@ export default function MobileReportsScreen() {
     setNotice('');
     try {
       const auth = await resolveAuth();
+      setSessionAuth(auth);
       if (!auth) {
         setError('Sesión no disponible.');
         return;
@@ -120,12 +130,11 @@ export default function MobileReportsScreen() {
         fd.append('longitud', String(coords.lng));
       }
       if (photo) {
-        if (Platform.OS === 'web') {
-          const blob = await (await fetch(photo.uri)).blob();
-          fd.append('foto', blob, photo.name);
-        } else {
-          fd.append('foto', { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob);
-        }
+        const fetchedBlob = await (await fetch(photo.uri)).blob();
+        const uploadBlob = fetchedBlob.type && fetchedBlob.type !== 'application/octet-stream'
+          ? fetchedBlob
+          : fetchedBlob.slice(0, fetchedBlob.size, photo.type);
+        fd.append('foto', uploadBlob, photo.name);
       }
       const created = await createMobileReport(auth, fd);
       setCreating(false);
@@ -175,7 +184,7 @@ export default function MobileReportsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
         <View style={styles.brandRow}>
           <View style={styles.logo}><Text style={styles.logoText}>↗</Text></View>
@@ -186,7 +195,12 @@ export default function MobileReportsScreen() {
         </Link>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        contentInsetAdjustmentBehavior="never"
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.rowBetween}>
           <Text style={styles.title}>Mis reportes</Text>
           <Pressable style={styles.primaryBtn} onPress={() => { setCreating(!creating); setDetail(null); }}>
@@ -206,6 +220,7 @@ export default function MobileReportsScreen() {
               value={ubicacion}
               onChangeText={setUbicacion}
               placeholder="Ej. Calle 14 # 8-20, Pereira"
+              placeholderTextColor="#5a6e67"
             />
             <View style={styles.rowGap}>
               <Pressable style={styles.secondaryBtn} onPress={() => void detectLocation()}>
@@ -221,6 +236,7 @@ export default function MobileReportsScreen() {
               value={descripcion}
               onChangeText={setDescripcion}
               placeholder="Describe el problema urbano..."
+              placeholderTextColor="#5a6e67"
             />
 
             <View style={styles.rowGap}>
@@ -243,13 +259,28 @@ export default function MobileReportsScreen() {
           <View style={styles.card}>
             <View style={styles.rowBetween}>
               <Text style={styles.cardTitle}>{detail.codigo} · {detail.estado_codigo}</Text>
-              <Pressable onPress={() => setDetail(null)}><Text style={styles.headerLink}>Cerrar</Text></Pressable>
+              <Pressable onPress={() => setDetail(null)}><Text style={styles.closeLink}>Cerrar</Text></Pressable>
             </View>
             <Text style={styles.bold}>{detail.ubicacion_texto}</Text>
             <Text style={styles.body}>{detail.descripcion || 'Reporte registrado con fotografía.'}</Text>
             <Text style={styles.muted}>
-              Categoría: {detail.categoria_nombre ?? 'Pendiente'} · Evidencias: {detail.evidencias.length}
+              Categoría: {detail.categoria_nombre ?? 'Pendiente'} · Prioridad: {detail.prioridad_nombre ?? 'Pendiente'} · Zona: {detail.zona_nombre ?? 'Pendiente'}
             </Text>
+            <Text style={styles.muted}>Evidencias: {detail.evidencias.length}</Text>
+            {detail.evidencias.map((ev) => (
+              <View key={ev.id} style={styles.evidenceBox}>
+                {sessionAuth && ev.mime_type.startsWith('image/') && (
+                  <Image
+                    source={sessionAuth.canal === 'web'
+                      ? { uri: evidenceImageUrl(detail.id, ev.id) }
+                      : { uri: evidenceImageUrl(detail.id, ev.id), headers: authHeaders(sessionAuth) }}
+                    style={styles.preview}
+                    resizeMode="cover"
+                  />
+                )}
+                <Text style={styles.muted}>{ev.nombre_archivo} ({Math.max(1, Math.round(ev.tamano_bytes / 1024))} KB)</Text>
+              </View>
+            ))}
 
             <Text style={[styles.bold, { marginTop: 12 }]}>Historial ({detail.historial.length})</Text>
             {detail.historial.map((h) => (
@@ -265,6 +296,7 @@ export default function MobileReportsScreen() {
               value={commentText}
               onChangeText={setCommentText}
               placeholder="Agregar comentario..."
+              placeholderTextColor="#5a6e67"
             />
             <Pressable style={styles.secondaryBtn} disabled={busy} onPress={() => void submitComment()}>
               <Text style={styles.secondaryBtnText}>Publicar comentario</Text>
@@ -297,13 +329,16 @@ export default function MobileReportsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#f3f6ef' },
-  header: { backgroundColor: '#173d35', paddingHorizontal: 18, paddingVertical: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  header: { backgroundColor: '#173d35', paddingHorizontal: 18, paddingVertical: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', zIndex: 2 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   logo: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#d8ec91', alignItems: 'center', justifyContent: 'center' },
   logoText: { color: '#173d35', fontWeight: '800', fontSize: 18 },
   brand: { color: '#ffffff', fontWeight: '800', fontSize: 20 },
   headerLink: { color: '#d8ec91', fontWeight: '700' },
-  content: { padding: 16, gap: 12 },
+  closeLink: { color: '#17634e', fontWeight: '700' },
+  scroll: { flex: 1, overflow: 'hidden' },
+  content: { padding: 16, gap: 12, paddingBottom: 32 },
+  evidenceBox: { marginTop: 6, gap: 4 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rowGap: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   title: { fontSize: 24, fontWeight: '800', color: '#173d35' },

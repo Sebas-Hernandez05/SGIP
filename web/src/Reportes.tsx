@@ -159,11 +159,12 @@ export default function Reportes({ mode }: { mode: Mode }) {
     if (!detail || busy) return
     setBusy(true)
     setError('')
-    const fd = new FormData(e.currentTarget)
+    const form = e.currentTarget
+    const fd = new FormData(form)
     const content = String(fd.get('contenido') ?? '').trim()
     try {
       await addReportComment(detail.id, content)
-      e.currentTarget.reset()
+      form.reset()
       setNotice('Comentario registrado en el historial.')
       setDetail(await getReportDetail(detail.id))
     } catch {
