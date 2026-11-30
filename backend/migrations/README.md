@@ -1,4 +1,4 @@
-# Migraciones de registro, sesiones y gestión de cuentas
+# Migraciones de PostgreSQL de SGIP
 
 `001_ciudadanos.up.sql` es la primera versión del esquema. Se aplica una sola vez
 en una base PostgreSQL vacía. No modifica tablas preexistentes con otros nombres. No usa
@@ -14,6 +14,7 @@ psql -X -v ON_ERROR_STOP=1 -f backend/migrations/002_sesiones_usuario.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/003_gestion_cuentas.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/004_parametrizacion.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/005_reportes.up.sql
+psql -X -v ON_ERROR_STOP=1 -f backend/migrations/006_duplicados.up.sql
 ```
 
 En una base con `001` aplicada, ejecuta las migraciones pendientes en orden
@@ -30,6 +31,14 @@ Aplica `003_gestion_cuentas.down.sql` antes de revertir `002`. Si existen
 eventos administrativos o sesiones revocadas por desactivación, la reversión
 de `003` se detiene y preserva el historial. Para volver a una versión
 anterior en ese caso, sigue un plan de recuperación aprobado.
+
+`006` crea el registro de candidatos de duplicidad y recupera coincidencias
+de reportes ya clasificados. Aplica RN-01 con la fecha de creación y conserva
+ambos reportes y sus evidencias. Los candidatos quedan pendientes de revisión.
+Aplica `006_duplicados.down.sql` antes de revertir `005`. La reversión retira
+los candidatos pendientes y se detiene si existen decisiones o su historial.
+La reaplicación vuelve a detectar coincidencias vigentes. Para revertir tras
+una decisión, utiliza un respaldo validado y un plan de recuperación aprobado.
 
 La reversión `002_sesiones_usuario.down.sql` elimina las sesiones y restaura
 la restricción de roles de `001`. Si existen cuentas con roles distintos de

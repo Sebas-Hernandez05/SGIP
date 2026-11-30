@@ -29,6 +29,21 @@ class ReportesRepository:
             (uuid4(), report_id, actor_id, operation, prev_state, new_state, json.dumps(detail or {})),
         )
 
+    def add_duplicate_history(
+        self, cursor, report_id: UUID, original_id: UUID, actor_id: UUID, candidate_id: UUID,
+        decision: str, justification: str,
+    ) -> None:
+        operation = f"duplicidad_{decision}"
+        for current_id, related_id in ((report_id, original_id), (original_id, report_id)):
+            self._add_history(
+                cursor, current_id, actor_id, operation, None, None,
+                {
+                    "deteccion_id": str(candidate_id),
+                    "reporte_relacionado_id": str(related_id),
+                    "justificacion": justification,
+                },
+            )
+
     def active_evidence_policy(self, cursor) -> tuple[UUID | None, set[str], int]:
         rows = cursor.execute(
             """SELECT id, mime_permitidos, tamano_max_mb

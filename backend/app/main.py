@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.httpsredirect import HTTPSRedirectMiddleware
 from app.controllers.accounts import router as accounts_router
 from app.controllers.citizens import router as citizens_router
+from app.controllers.duplicados import router as duplicados_router
 from app.controllers.parametrizacion import router as parametrizacion_router
 from app.controllers.reportes import router as reportes_router
 from app.controllers.sessions import router as sessions_router
@@ -36,3 +37,4 @@ app.include_router(sessions_router)
 app.include_router(accounts_router)
 app.include_router(parametrizacion_router)
 app.include_router(reportes_router)
+app.include_router(duplicados_router)
