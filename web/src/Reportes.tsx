@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   ReportRequestError, addReportComment, classifyReport, createReport,
-  fetchEvidenceBlobUrl, getReportDetail, listAllReports, listMyReports, listReportCatalogs,
+  getReportDetail, listAllReports, listMyReports, listReportCatalogs,
 } from './reportesApi'
 import type { ReportCatalogs, ReportDetail, ReportSummary } from './reportesApi'
+import EvidencePreview from './EvidencePreview'
 import './Accounts.css'
 import './Parametrizacion.css'
 import './Reportes.css'
@@ -18,27 +19,9 @@ type PageState =
 
 const dateFmt = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' })
 
-function EvidencePreview({ reportId, evidenceId, nombre }: { reportId: string; evidenceId: string; nombre: string }) {
-  const [url, setUrl] = useState('')
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let active = true
-    let created = ''
-    fetchEvidenceBlobUrl(reportId, evidenceId)
-      .then(u => {
-        created = u
-        if (active) setUrl(u)
-      })
-      .catch(() => { if (active) setFailed(true) })
-    return () => {
-      active = false
-      if (created) URL.revokeObjectURL(created)
-    }
-  }, [reportId, evidenceId])
-
-  if (failed) return <p className="accounts-message">No fue posible cargar la fotografía ({nombre}).</p>
-  if (!url) return <p className="accounts-message">Cargando fotografía…</p>
-  return <img className="rep-evidence-img" src={url} alt={`Evidencia: ${nombre}`} />
+const duplicateHistory: Record<string, string> = {
+  duplicidad_confirmada: 'Duplicidad confirmada',
+  duplicidad_descartada: 'Coincidencia descartada',
 }
 
 export default function Reportes({ mode }: { mode: Mode }) {
@@ -212,7 +195,10 @@ export default function Reportes({ mode }: { mode: Mode }) {
           {mode === 'ciudadano' ? (
             <a className="accounts-current" href="?vista=reportes" aria-current="page">Mis reportes</a>
           ) : (
-            <a className="accounts-current" href="?vista=gestion-reportes" aria-current="page">Gestión de reportes</a>
+            <>
+              <a className="accounts-current" href="?vista=gestion-reportes" aria-current="page">Gestión de reportes</a>
+              <a className="accounts-profile" href="?vista=duplicados">Posibles duplicados</a>
+            </>
           )}
         </nav>
         <a className="accounts-profile" href="?vista=ingresar">Mi sesión</a>
@@ -418,7 +404,7 @@ export default function Reportes({ mode }: { mode: Mode }) {
                     <div className="rep-timeline">
                       {detail.historial.map(h => (
                         <div key={h.id} className="rep-timeline-item">
-                          <strong>{h.operacion.toUpperCase()}{h.estado_nuevo ? ` → ${h.estado_nuevo}` : ''}</strong>
+                          <strong>{duplicateHistory[h.operacion] ?? h.operacion.toUpperCase()}{h.estado_nuevo ? ` → ${h.estado_nuevo}` : ''}</strong>
                           <small>{h.actor_nombre} ({h.actor_rol}) · {dateFmt.format(new Date(h.fecha))}</small>
                         </div>
                       ))}

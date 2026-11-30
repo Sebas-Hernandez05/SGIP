@@ -57,6 +57,19 @@ def reports_db(db, monkeypatch):
             conn.execute("DROP TABLE IF EXISTS auditoria_cuentas")
 
 
+@pytest.fixture
+def reports_with_duplicates(reports_db):
+    db_url, _ = reports_db
+    migrate(db_url, "006_duplicados.up.sql")
+    try:
+        yield reports_db
+    finally:
+        with psycopg.connect(db_url) as conn:
+            conn.execute("DELETE FROM reporte_historial WHERE operacion IN ('duplicidad_confirmada', 'duplicidad_descartada')")
+            conn.execute("TRUNCATE detecciones_duplicado")
+        migrate(db_url, "006_duplicados.down.sql")
+
+
 def test_migration_005_down_and_up_preserves_prior_tables(reports_db):
     db_url, _ = reports_db
     uid, _ = seed_account(db_url, "ciudadano")
@@ -139,8 +152,8 @@ def test_create_report_cross_channel_and_photo_only_rules(reports_db):
     assert other.get(f"{BASE}/{rep['id']}/evidencias/{ev_id}", headers=WEB).status_code == 403
 
 
-def test_staff_manual_classification_comments_and_history(reports_db):
-    db_url, _ = reports_db
+def test_staff_manual_classification_comments_and_history(reports_with_duplicates):
+    db_url, _ = reports_with_duplicates
     _, adm_email = seed_account(db_url, "administrador")
     _, func_email = seed_account(db_url, "funcionario")
     _, cit_email = seed_account(db_url, "ciudadano")

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { apiUrl } from './api'
 import Accounts from './Accounts'
+import Duplicados from './Duplicados'
 import Login from './Login'
 import Parametrizacion from './Parametrizacion'
 import Reportes from './Reportes'
@@ -92,6 +93,7 @@ function App() {
   if (view === 'parametrizacion') return <Parametrizacion />
   if (view === 'reportes') return <Reportes mode="ciudadano" />
   if (view === 'gestion-reportes') return <Reportes mode="funcionario" />
+  if (view === 'duplicados') return <Duplicados />
 
   return (
     <>

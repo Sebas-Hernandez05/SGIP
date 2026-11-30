@@ -4,6 +4,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from app.core.storage import StorageUnavailable, SupabaseStorageClient
+from app.repositories.duplicados import DuplicadosRepository
 from app.repositories.reportes import (
     ReportForbidden, ReportNotFound, ReportRuleError, ReportesRepository,
 )
@@ -152,10 +153,14 @@ class ReportesService:
     def classify(self, report_id: UUID, payload: ClassificationInput) -> dict:
         with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
             self._require_staff_web(actor)
-            return self._repository.classify(
+            duplicates = DuplicadosRepository()
+            duplicates.lock_report_owner(cursor, report_id)
+            report = self._repository.classify(
                 cursor, report_id, actor["id"], payload.categoria_id,
                 payload.prioridad_id, payload.zona_id, payload.estado_codigo, payload.nota,
             )
+            duplicates.reconcile_report(cursor, report_id)
+            return report
 
     def download_evidence(self, report_id: UUID, evidence_id: UUID) -> tuple[bytes, str, str]:
         with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):

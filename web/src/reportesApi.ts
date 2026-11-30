@@ -128,10 +128,12 @@ export function classifyReport(id: string, body: {
   return request<ReportDetail>(`/${id}/clasificacion`, { method: 'PATCH', body: JSON.stringify(body) })
 }
 
-export async function fetchEvidenceBlobUrl(reportId: string, evidenceId: string): Promise<string> {
+export async function fetchEvidenceBlobUrl(reportId: string, evidenceId: string, signal?: AbortSignal): Promise<string> {
+  const timeout = AbortSignal.timeout(15000)
   const res = await fetch(apiUrl(`${BASE}/${reportId}/evidencias/${evidenceId}`), {
     credentials: 'include',
     headers: { 'X-SGIP-Canal': 'web' },
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   })
   if (!res.ok) throw new ReportRequestError(res.status)
   return URL.createObjectURL(await res.blob())
