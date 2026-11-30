@@ -397,7 +397,7 @@ export default function Parametrizacion() {
     if (tab === 'capacidades') return String(item.especialidad ?? '')
     if (tab === 'cuadrillas') {
       const q = item as CuadrillaItem
-      return `${q.area_responsable_nombre} · ${q.zona_nombre} · ${q.capacidades.length} cap. · ${q.miembros.length} miembros`
+      return `${q.area_responsable_nombre} · ${q.zona_nombre} · ${q.capacidades.length} cap. · ${q.miembros.length} ${q.miembros.length === 1 ? 'miembro' : 'miembros'}`
     }
     return String(item.descripcion ?? '')
   }

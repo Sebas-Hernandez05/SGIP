@@ -1,0 +1,93 @@
+import { apiUrl } from './api.ts';
+
+export type MobileReportSummary = {
+  id: string;
+  codigo: string;
+  ubicacion_texto: string;
+  descripcion: string;
+  categoria_nombre: string | null;
+  prioridad_nombre: string | null;
+  zona_nombre: string | null;
+  estado_codigo: string;
+  clasificacion_pendiente: boolean;
+  creado_en: string;
+  total_evidencias: number;
+};
+
+export type MobileReportDetail = MobileReportSummary & {
+  evidencias: { id: string; nombre_archivo: string; mime_type: string; tamano_bytes: number }[];
+  comentarios: { id: string; autor_nombre: string; autor_rol: string; contenido: string; creado_en: string }[];
+  historial: { id: string; actor_nombre: string; operacion: string; estado_nuevo: string | null; fecha: string }[];
+};
+
+export type MobileReportAuth = { canal: 'web' } | { canal: 'movil'; token: string };
+
+export class MobileReportError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function authHeaders(auth: MobileReportAuth): Record<string, string> {
+  if (auth.canal === 'web') return { 'X-SGIP-Canal': 'web' };
+  return { 'X-SGIP-Canal': 'movil', Authorization: `Bearer ${auth.token}` };
+}
+
+export function evidenceImageUrl(reportId: string, evidenceId: string): string {
+  return apiUrl(`/api/v1/reportes/${reportId}/evidencias/${evidenceId}`, 'reportes');
+}
+
+async function fetchJson<T>(path: string, auth: MobileReportAuth, init: RequestInit = {}): Promise<T> {
+  const controller = new AbortController();
+  const isMultipart = typeof FormData !== 'undefined' && init.body instanceof FormData;
+  const timer = setTimeout(() => controller.abort(), isMultipart ? 45000 : 15000);
+  try {
+    const headers: Record<string, string> = { ...authHeaders(auth) };
+    if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
+    const res = await fetch(apiUrl(`/api/v1/reportes${path}`, 'reportes'), {
+      ...init,
+      credentials: auth.canal === 'web' ? 'include' : 'omit',
+      headers,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      if (res.status === 401) throw new MobileReportError(401, 'Tu sesión expiró. Ingresa nuevamente.');
+      if (res.status === 403) throw new MobileReportError(403, 'No tienes permiso para realizar esta acción.');
+      if (res.status === 422) {
+        const body = await res.json().catch(() => null) as { detail?: unknown } | null;
+        const msg = typeof body?.detail === 'string' && body.detail
+          ? body.detail
+          : 'Revisa la ubicación, descripción o fotografía.';
+        throw new MobileReportError(422, msg);
+      }
+      throw new MobileReportError(res.status, 'El servicio no está disponible en este momento.');
+    }
+    return (await res.json()) as T;
+  } catch (err) {
+    if (err instanceof MobileReportError) throw err;
+    throw new MobileReportError(0, 'No pudimos conectar con el servidor. Revisa tu conexión.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function listMyMobileReports(auth: MobileReportAuth) {
+  return fetchJson<{ items: MobileReportSummary[] }>('/mios', auth);
+}
+
+export function getMobileReportDetail(auth: MobileReportAuth, id: string) {
+  return fetchJson<MobileReportDetail>(`/${id}`, auth);
+}
+
+export function createMobileReport(auth: MobileReportAuth, form: FormData) {
+  return fetchJson<MobileReportDetail>('', auth, { method: 'POST', body: form });
+}
+
+export function addMobileReportComment(auth: MobileReportAuth, id: string, contenido: string) {
+  return fetchJson(`/${id}/comentarios`, auth, {
+    method: 'POST',
+    body: JSON.stringify({ contenido }),
+  });
+}
