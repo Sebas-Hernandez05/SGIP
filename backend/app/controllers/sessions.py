@@ -1,9 +1,12 @@
 """RF-002 HTTP transport, credentials and session responses."""
 
 from dataclasses import dataclass
+import hashlib
+import hmac
 import os
 import re
 import secrets
+import time
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -46,6 +49,34 @@ def _qa_verified(request: Request, channel: Channel) -> bool:
     return secrets.compare_digest(values[0].encode("utf-8"), expected)
 
 
+def _production_channel_verified(request: Request, channel: Channel) -> bool:
+    if os.getenv("APP_ENV") != "production":
+        return False
+    if channel != "web":
+        # Mobile production requires native Play Integrity / App Attest (not supported in Expo Go).
+        return False
+    secret = os.getenv("SGIP_WEB_CANAL_SECRET", "").encode("utf-8")
+    if len(secret) < 32:
+        return False
+    ts_vals = request.headers.getlist("x-sgip-canal-ts")
+    sig_vals = request.headers.getlist("x-sgip-canal-firma")
+    origins = request.headers.getlist("origin")
+    if len(ts_vals) != 1 or len(sig_vals) != 1 or len(origins) != 1:
+        return False
+    try:
+        ts = int(ts_vals[0])
+    except ValueError:
+        return False
+    if abs(int(time.time()) - ts) > 60:
+        return False
+    expected = hmac.new(
+        secret,
+        f"web:{ts}:{origins[0]}:{request.method.upper()}:{request.url.path}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return secrets.compare_digest(sig_vals[0].lower(), expected)
+
+
 def get_access(request: Request) -> SessionAccess:
     values = request.headers.getlist("x-sgip-canal")
     if len(values) != 1 or values[0] not in ("web", "movil"):
@@ -59,7 +90,8 @@ def get_access(request: Request) -> SessionAccess:
             raise security_problem(403, CHANNEL_DENIED)
     elif origins:
         raise security_problem(403, CHANNEL_DENIED)
-    return SessionAccess(channel, _qa_verified(request, channel))
+    verified = _qa_verified(request, channel) or _production_channel_verified(request, channel)
+    return SessionAccess(channel, verified)
 
 
 def get_service() -> SessionService:

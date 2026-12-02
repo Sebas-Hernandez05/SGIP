@@ -1,4 +1,4 @@
-import { apiUrl } from './api.ts';
+import { apiUrl, uploadMultipartWithXhr } from './api.ts';
 import { authHeaders, type MobileReportAuth } from './reportes.ts';
 
 export type EvidenceMoment = 'antes' | 'durante' | 'despues';
@@ -85,40 +85,20 @@ export function squadEvidenceImageUrl(orderId: string, evidenceId: string): stri
   return apiUrl(`/api/v1/ordenes/${orderId}/evidencias/${evidenceId}`, 'ordenes');
 }
 
-async function uploadWithXhr(
-  url: string,
-  headers: Record<string, string>,
-  form: FormData,
-  withCredentials: boolean,
-): Promise<{ status: number; bodyText: string }> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
-    xhr.timeout = 45000;
-    xhr.withCredentials = withCredentials;
-    for (const [k, v] of Object.entries(headers)) {
-      xhr.setRequestHeader(k, v);
-    }
-    xhr.onload = () => resolve({ status: xhr.status, bodyText: xhr.responseText ?? '' });
-    xhr.onerror = () => reject(new Error('xhr_network_error'));
-    xhr.ontimeout = () => reject(new Error('xhr_timeout'));
-    xhr.send(form);
-  });
-}
-
 async function fetchOrderJson<T>(path: string, auth: MobileReportAuth, init: RequestInit = {}): Promise<T> {
   const controller = new AbortController();
   const isMultipart = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const timer = setTimeout(() => controller.abort(), isMultipart ? 45000 : 15000);
   try {
-    const headers: Record<string, string> = { ...authHeaders(auth) };
+    const extraHeaders = (init.headers as Record<string, string> | undefined) ?? {};
+    const headers: Record<string, string> = { ...authHeaders(auth), ...extraHeaders };
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
     const targetUrl = apiUrl(`/api/v1/ordenes${path}`, 'ordenes');
 
     let status: number;
     let parsed: unknown = null;
     if (isMultipart && typeof XMLHttpRequest !== 'undefined') {
-      const res = await uploadWithXhr(targetUrl, headers, init.body as FormData, auth.canal === 'web');
+      const res = await uploadMultipartWithXhr(targetUrl, headers, init.body as FormData, auth.canal === 'web');
       status = res.status;
       if (res.bodyText) {
         try { parsed = JSON.parse(res.bodyText); } catch { parsed = null; }
@@ -193,14 +173,32 @@ export function finishSquadActivity(auth: MobileReportAuth, ordenId: string, act
   });
 }
 
+/** Generates a UUID v4 idempotency key for a single logical upload operation. */
+export function generateIdempotencyKey(): string {
+  const c = globalThis.crypto as { randomUUID?: () => string; getRandomValues?: (a: Uint8Array) => Uint8Array } | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (c?.getRandomValues) {
+    c.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export function uploadSquadActivityEvidence(
   auth: MobileReportAuth,
   ordenId: string,
   actividadId: string,
   form: FormData,
+  idempotencyKey = generateIdempotencyKey(),
 ) {
   return fetchOrderJson<MobileOrderEvidence>(`/mias/${ordenId}/actividades/${actividadId}/evidencias`, auth, {
     method: 'POST',
     body: form,
+    headers: { 'Idempotency-Key': idempotencyKey },
   });
 }

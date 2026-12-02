@@ -23,9 +23,11 @@ def op_db(reports_with_duplicates):
     migrate(db_url, "007_clasificacion_ia.up.sql")
     migrate(db_url, "008_ordenes_trabajo.up.sql")
     migrate(db_url, "009_operacion_cuadrillas.up.sql")
+    migrate(db_url, "012_evidencias_idempotencia.up.sql")
     try:
         yield db_url, stored
     finally:
+        migrate(db_url, "012_evidencias_idempotencia.down.sql")
         with psycopg.connect(db_url, autocommit=True) as conn:
             conn.execute("DROP TABLE IF EXISTS pausas_actividad")
             conn.execute("DELETE FROM evidencias WHERE actividad_id IS NOT NULL")
@@ -256,3 +258,184 @@ def test_migration_009_rollback_and_protection(op_db):
     with pytest.raises(psycopg.Error) as exc_info:
         migrate(db_url, "009_operacion_cuadrillas.down.sql")
     assert exc_info.value.sqlstate == "55000"
+
+
+def test_activity_evidence_idempotency_and_failure_recovery(op_db, monkeypatch):
+    db_url, stored = op_db
+    env, _, orden_id, act_id = setup_assigned_order(db_url)
+    mob_qa = {**MOBILE, "X-SGIP-QA-Canal": QA_MOBILE}
+    png_alt = b"\x89PNG\r\n\x1a\notra-fotografia-ficticia"
+
+    with client() as c1, client() as c_unauth:
+        tok = login(c1, env["leader_email"], mob_qa).json()["token"]
+        h1 = {**mob_qa, **bearer(tok)}
+        assert c1.post(f"{ORD}/mias/{orden_id}/aceptar", headers=h1).status_code == 200
+
+        _, other_email = seed_account(db_url, "ciudadano")
+        other_tok = login(c_unauth, other_email, mob_qa).json()["token"]
+        h_other = {**mob_qa, **bearer(other_tok)}
+
+        key1 = str(uuid4())
+        # 1. Primera carga satisfactoria con Idempotency-Key
+        r1 = c1.post(
+            f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+            headers={**h1, "Idempotency-Key": key1},
+            data={"momento": "antes"},
+            files={"foto": ("antes.png", PNG, "image/png")},
+        )
+        assert r1.status_code == 201
+        ev_id_1 = r1.json()["id"]
+        assert len(stored) == 1
+
+        # 2. Repetición con misma clave (simula pérdida de respuesta HTTP tras persistir)
+        r_dup = c1.post(
+            f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+            headers={**h1, "Idempotency-Key": key1},
+            data={"momento": "antes"},
+            files={"foto": ("antes.png", PNG, "image/png")},
+        )
+        assert r_dup.status_code == 201
+        assert r_dup.json()["id"] == ev_id_1
+        assert len(stored) == 1
+
+        # 3. Misma clave con contenido diferente o momento diferente -> 409 Conflict
+        assert c1.post(
+            f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+            headers={**h1, "Idempotency-Key": key1},
+            data={"momento": "antes"},
+            files={"foto": ("antes.png", png_alt, "image/png")},
+        ).status_code == 409
+        assert c1.post(
+            f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+            headers={**h1, "Idempotency-Key": key1},
+            data={"momento": "durante"},
+            files={"foto": ("antes.png", PNG, "image/png")},
+        ).status_code == 409
+        assert len(stored) == 1
+
+        # 4. Usuario no autorizado -> 403
+        assert c_unauth.post(
+            f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+            headers={**h_other, "Idempotency-Key": key1},
+            data={"momento": "antes"},
+            files={"foto": ("antes.png", PNG, "image/png")},
+        ).status_code == 403
+
+        # 5. Nueva carga intencionada con clave diferente y mismo contenido -> nueva evidencia
+        key2 = str(uuid4())
+        r2 = c1.post(
+            f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+            headers={**h1, "Idempotency-Key": key2},
+            data={"momento": "antes"},
+            files={"foto": ("antes2.png", PNG, "image/png")},
+        )
+        assert r2.status_code == 201
+        assert r2.json()["id"] != ev_id_1
+        assert len(stored) == 2
+
+        # 6. Fallo de almacenamiento -> 503 sin huérfanos; reintento con misma clave -> 201
+        key3 = str(uuid4())
+        orig_upload = SupabaseStorageClient.upload_object
+        monkeypatch.setattr(SupabaseStorageClient, "upload_object", lambda *a, **kw: (_ for _ in ()).throw(StorageUnavailable("down")))
+        assert c1.post(
+            f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+            headers={**h1, "Idempotency-Key": key3},
+            data={"momento": "durante"},
+            files={"foto": ("dur.png", PNG, "image/png")},
+        ).status_code == 503
+        assert len(stored) == 2
+
+        monkeypatch.setattr(SupabaseStorageClient, "upload_object", orig_upload)
+        # 7. Fallo de persistencia DB -> limpieza compensatoria en almacenamiento
+        from app.repositories.ordenes import OrdenesRepository
+        orig_add = OrdenesRepository.add_activity_evidence
+        monkeypatch.setattr(OrdenesRepository, "add_activity_evidence", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("db_fail")))
+        with pytest.raises(RuntimeError, match="db_fail"):
+            c1.post(
+                f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+                headers={**h1, "Idempotency-Key": key3},
+                data={"momento": "durante"},
+                files={"foto": ("dur.png", PNG, "image/png")},
+            )
+        assert len(stored) == 2  # Objeto compensado/eliminado
+
+        # Reintento válido con key3 tras recuperarse
+        monkeypatch.setattr(OrdenesRepository, "add_activity_evidence", orig_add)
+        r3 = c1.post(
+            f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+            headers={**h1, "Idempotency-Key": key3},
+            data={"momento": "durante"},
+            files={"foto": ("dur.png", PNG, "image/png")},
+        )
+        assert r3.status_code == 201
+        assert len(stored) == 3
+
+        # 8. Repetición concurrente con misma clave
+        key4 = str(uuid4())
+        barrier = Barrier(2)
+
+        def send_concurrent():
+            with client() as c_par:
+                barrier.wait(timeout=5)
+                return c_par.post(
+                    f"{ORD}/mias/{orden_id}/actividades/{act_id}/evidencias",
+                    headers={**h1, "Idempotency-Key": key4},
+                    data={"momento": "despues"},
+                    files={"foto": ("des.png", PNG, "image/png")},
+                )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            res_a, res_b = [f.result() for f in (pool.submit(send_concurrent), pool.submit(send_concurrent))]
+        assert res_a.status_code == 201 and res_b.status_code == 201
+        assert res_a.json()["id"] == res_b.json()["id"]
+        assert len(stored) == 4
+
+    with psycopg.connect(db_url) as conn:
+        ev_count = conn.execute("SELECT count(*) FROM evidencias WHERE actividad_id = %s", (act_id,)).fetchone()[0]
+        hist_count = conn.execute(
+            "SELECT count(*) FROM historial_orden WHERE orden_id = %s AND operacion = 'evidencia_campo'", (orden_id,)
+        ).fetchone()[0]
+        assert ev_count == 4
+        assert hist_count == 4
+
+
+def test_migration_012_rollback_and_reapply(op_db):
+    db_url, _ = op_db
+    migrate(db_url, "012_evidencias_idempotencia.down.sql")
+    with psycopg.connect(db_url) as conn:
+        cols = conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'evidencias' AND column_name LIKE 'idempotencia%'"
+        ).fetchall()
+        assert cols == []
+    migrate(db_url, "012_evidencias_idempotencia.up.sql")
+    with psycopg.connect(db_url) as conn:
+        cols = conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'evidencias' AND column_name LIKE 'idempotencia%' ORDER BY column_name"
+        ).fetchall()
+        assert [c[0] for c in cols] == ["idempotencia_clave", "idempotencia_hash"]
+
+
+def test_cors_preflight_allows_idempotency_key(monkeypatch):
+    import importlib
+    from fastapi.testclient import TestClient
+    import app.main as main_mod
+
+    monkeypatch.setenv("APP_ENV", "qa")
+    monkeypatch.setenv("CORS_ORIGINS", "https://web.example.test")
+    importlib.reload(main_mod)
+    try:
+        with TestClient(main_mod.app) as c:
+            res = c.options(
+                f"{ORD}/mias/{uuid4()}/actividades/{uuid4()}/evidencias",
+                headers={
+                    "Origin": "https://web.example.test",
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "Idempotency-Key, Content-Type",
+                },
+            )
+            assert res.status_code == 200
+            allowed = res.headers.get("access-control-allow-headers", "").lower()
+            assert "idempotency-key" in allowed
+    finally:
+        monkeypatch.delenv("CORS_ORIGINS", raising=False)
+        importlib.reload(main_mod)

@@ -3,7 +3,7 @@ import * as Location from 'expo-location';
 import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
-  ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -88,6 +88,9 @@ export default function MobileReportsScreen() {
       }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+      if (!ubicacion.trim()) {
+        setUbicacion(`GPS: ${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`);
+      }
       setNotice('Ubicación aproximada capturada.');
     } catch {
       setError('No pudimos obtener la ubicación GPS. Escribe la dirección manualmente.');
@@ -146,11 +149,15 @@ export default function MobileReportsScreen() {
         fd.append('longitud', String(coords.lng));
       }
       if (photo) {
-        const fetchedBlob = await (await fetch(photo.uri)).blob();
-        const uploadBlob = fetchedBlob.type && fetchedBlob.type !== 'application/octet-stream'
-          ? fetchedBlob
-          : fetchedBlob.slice(0, fetchedBlob.size, photo.type);
-        fd.append('foto', uploadBlob, photo.name);
+        if (Platform.OS === 'web') {
+          const fetchedBlob = await (await fetch(photo.uri)).blob();
+          const uploadBlob = fetchedBlob.type && fetchedBlob.type !== 'application/octet-stream'
+            ? fetchedBlob
+            : fetchedBlob.slice(0, fetchedBlob.size, photo.type);
+          fd.append('foto', uploadBlob, photo.name);
+        } else {
+          fd.append('foto', { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob);
+        }
       }
       const created = await createMobileReport(auth, fd);
       setCreating(false);

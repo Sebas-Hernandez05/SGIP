@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -207,6 +208,7 @@ class OrdenesService:
         photo_bytes: bytes,
         photo_name: str | None,
         photo_mime: str | None,
+        idempotency_key: str | None = None,
     ) -> dict:
         clean_moment = (momento or "").strip().lower()
         if clean_moment not in {"antes", "durante", "despues"}:
@@ -214,12 +216,37 @@ class OrdenesService:
         if not photo_bytes:
             raise OrderRuleError("El archivo de fotografía está vacío.")
 
+        parsed_key: UUID | None = None
+        content_hash: str | None = None
+        if idempotency_key is not None and idempotency_key.strip():
+            try:
+                parsed_key = UUID(idempotency_key.strip())
+            except ValueError:
+                raise OrderRuleError("La clave de idempotencia debe ser un UUID válido.") from None
+            content_hash = hashlib.sha256(photo_bytes).hexdigest()
+
         uploaded_bucket: str | None = None
         object_path: str | None = None
 
         with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
             self._require_assigned_squad_member(cursor, orden_id, actor)
             act = self._repository.lock_activity(cursor, orden_id, actividad_id)
+            if parsed_key is not None:
+                existing = self._repository.find_activity_evidence_by_idempotency(
+                    cursor, actividad_id, actor["id"], parsed_key
+                )
+                if existing is not None:
+                    if existing["momento"] != clean_moment or existing["idempotencia_hash"] != content_hash:
+                        raise OrderConflict("La clave de idempotencia ya fue utilizada con otra fotografía o momento.")
+                    return {
+                        "id": existing["id"],
+                        "actividad_id": existing["actividad_id"],
+                        "momento": existing["momento"],
+                        "nombre_archivo": existing["nombre_archivo"],
+                        "mime_type": existing["mime_type"],
+                        "tamano_bytes": existing["tamano_bytes"],
+                        "creado_en": existing["creado_en"],
+                    }
             if act["estado_codigo"] in {"finalizada", "cancelada"}:
                 raise OrderConflict("No se pueden adjuntar evidencias a una actividad finalizada o cancelada.")
 
@@ -229,8 +256,9 @@ class OrdenesService:
                 raise OrderRuleError("Formato de fotografía no admitido por la parametrización vigente.")
             if not _valid_image_signature(photo_bytes, mime):
                 raise OrderRuleError("El contenido del archivo no corresponde a una imagen válida.")
-            if len(photo_bytes) > max_bytes:
-                raise OrderRuleError("La fotografía supera el tamaño máximo permitido.")
+            field_max_bytes = min(max_bytes, 5 * 1024 * 1024)
+            if len(photo_bytes) > field_max_bytes:
+                raise OrderRuleError("La fotografía supera el tamaño máximo permitido (5 MiB).")
 
             ext = Path(photo_name or "evidencia.jpg").suffix.lower() or ".jpg"
             if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
@@ -244,6 +272,8 @@ class OrdenesService:
                 "nombre_archivo": Path(photo_name or f"campo{ext}").name[:120],
                 "mime_type": mime,
                 "tamano_bytes": len(photo_bytes),
+                "idempotencia_clave": parsed_key,
+                "idempotencia_hash": content_hash,
             }
             try:
                 return self._repository.add_activity_evidence(

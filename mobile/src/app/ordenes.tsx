@@ -9,7 +9,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  acceptMySquadOrder, finishSquadActivity, getMySquadOrderDetail, listMySquadOrders,
+  acceptMySquadOrder, finishSquadActivity, generateIdempotencyKey, getMySquadOrderDetail, listMySquadOrders,
   pauseSquadActivity, resumeSquadActivity, squadEvidenceImageUrl, startSquadActivity,
   uploadSquadActivityEvidence,
   type EvidenceMoment, type MobileOrderDetail, type MobileOrderSummary,
@@ -46,6 +46,13 @@ export default function OrdenesCuadrillaScreen() {
   const [pauseMotivo, setPauseMotivo] = useState<Record<string, string>>({});
   const [finishObs, setFinishObs] = useState<Record<string, string>>({});
   const [momentoByAct, setMomentoByAct] = useState<Record<string, EvidenceMoment>>({});
+  const [pendingUpload, setPendingUpload] = useState<{
+    ordenId: string;
+    actividadId: string;
+    momento: EvidenceMoment;
+    form: FormData;
+    key: string;
+  } | null>(null);
 
   function announce(msg: string, isError = false) {
     if (isError) setError(msg);
@@ -120,6 +127,33 @@ export default function OrdenesCuadrillaScreen() {
     }
   }
 
+  async function sendPendingEvidence(pending: {
+    ordenId: string;
+    actividadId: string;
+    momento: EvidenceMoment;
+    form: FormData;
+    key: string;
+  }) {
+    if (!sessionAuth || busy) return;
+    setError('');
+    setNotice('');
+    setBusy(true);
+    setUploadingId(pending.actividadId);
+    try {
+      await uploadSquadActivityEvidence(sessionAuth, pending.ordenId, pending.actividadId, pending.form, pending.key);
+      setPendingUpload(null);
+      const updated = await getMySquadOrderDetail(sessionAuth, pending.ordenId);
+      setDetail(updated);
+      announce(`Evidencia (${pending.momento}) subida correctamente.`);
+    } catch (err) {
+      setPendingUpload(pending);
+      announce(err instanceof Error ? err.message : 'Error al subir la evidencia. Puedes reintentar.', true);
+    } finally {
+      setBusy(false);
+      setUploadingId(null);
+    }
+  }
+
   async function pickAndUploadEvidence(actividadId: string, useCamera: boolean) {
     if (!sessionAuth || !detail || busy) return;
     setError('');
@@ -154,8 +188,6 @@ export default function OrdenesCuadrillaScreen() {
       const name = asset.fileName ?? `campo_${Date.now()}.jpg`;
       const momento: EvidenceMoment = momentoByAct[actividadId] ?? 'durante';
 
-      setBusy(true);
-      setUploadingId(actividadId);
       const fd = new FormData();
       fd.append('momento', momento);
       if (Platform.OS === 'web') {
@@ -168,15 +200,17 @@ export default function OrdenesCuadrillaScreen() {
         fd.append('foto', { uri: asset.uri, name, type: mime } as unknown as Blob);
       }
 
-      await uploadSquadActivityEvidence(sessionAuth, detail.id, actividadId, fd);
-      const updated = await getMySquadOrderDetail(sessionAuth, detail.id);
-      setDetail(updated);
-      announce(`Evidencia (${momento}) subida correctamente.`);
+      const pending = {
+        ordenId: detail.id,
+        actividadId,
+        momento,
+        form: fd,
+        key: generateIdempotencyKey(),
+      };
+      setPendingUpload(pending);
+      await sendPendingEvidence(pending);
     } catch (err) {
-      announce(err instanceof Error ? err.message : 'Error al subir la evidencia. Puedes reintentar.', true);
-    } finally {
-      setBusy(false);
-      setUploadingId(null);
+      announce(err instanceof Error ? err.message : 'Error al preparar la evidencia. Puedes reintentar.', true);
     }
   }
 
@@ -410,6 +444,15 @@ export default function OrdenesCuadrillaScreen() {
                             <ActivityIndicator color="#17634e" />
                             <Text style={styles.muted}>Subiendo evidencia ({selectedMoment})…</Text>
                           </View>
+                        )}
+                        {pendingUpload?.ordenId === detail.id && pendingUpload.actividadId === act.id && uploadingId !== act.id && (
+                          <Pressable
+                            accessibilityRole="button"
+                            disabled={busy}
+                            onPress={() => void sendPendingEvidence(pendingUpload)}
+                            style={[styles.primaryBtn, busy && styles.disabled, { marginTop: 8 }]}>
+                            <Text style={styles.primaryText}>Reintentar subida ({pendingUpload.momento})</Text>
+                          </Pressable>
                         )}
                       </View>
                     )}

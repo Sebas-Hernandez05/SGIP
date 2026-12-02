@@ -377,3 +377,14 @@ def test_lifespan_scheduler_runs_without_opening_panel(ind_db, monkeypatch):
 def test_migration_011_rollback_and_reapply(ind_db):
     migrate(ind_db, "011_indicadores_vencimientos.down.sql")
     migrate(ind_db, "011_indicadores_vencimientos.up.sql")
+
+
+def test_cli_cron_job_evaluates_overdue(ind_db, monkeypatch, capsys):
+    import json
+    from app.jobs.evaluar_vencimientos import main as cron_main
+
+    monkeypatch.setenv("DATABASE_URL", ind_db)
+    assert cron_main() == 0
+    payload = json.loads(capsys.readouterr().out.strip())
+    assert payload["ok"] is True
+    assert payload["ordenes_vencidas_detectadas"] == 0
