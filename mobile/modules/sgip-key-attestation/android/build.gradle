@@ -1,0 +1,19 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+group = 'expo.modules.sgipkeyattestation'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.sgipkeyattestation"
+  compileSdkVersion rootProject.ext.has("compileSdkVersion") ? rootProject.ext.get("compileSdkVersion") : 37
+
+  defaultConfig {
+    minSdkVersion 24
+    targetSdkVersion 36
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+}

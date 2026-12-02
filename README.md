@@ -11,7 +11,7 @@ reportadas por la ciudadanía.
 El sistema está compuesto por tres componentes principales:
 
 - Web: React + TypeScript + Vite
-- Mobile: React Native + Expo
+- Mobile: React Native + Expo (Android mediante APK propio firmado; iOS excluido del alcance v1.0.0)
 - Backend: Python + FastAPI
 - Base de datos: PostgreSQL / Supabase
 
