@@ -14,6 +14,7 @@ const titles: Record<string, string> = {
   CAMBIO_ESTADO: 'Cambio de estado del reporte',
   CIERRE: 'Reporte cerrado',
   SOLICITUD_INFORMACION: 'Solicitud de información',
+  VENCIMIENTO: 'Alerta de caso vencido',
 }
 
 type Role = Session['usuario']['rol']
@@ -159,6 +160,8 @@ export default function Notificaciones() {
                   {item.leida_en && <small>Leída el <time dateTime={item.leida_en}>{dateFmt.format(new Date(item.leida_en))}</time></small>}
                   <div className="notice-inbox-actions">
                     {reports && item.reporte_id && <a className="secondary-button" href={`?vista=${reports}&reporte_id=${encodeURIComponent(item.reporte_id)}`}>Ver detalle del reporte</a>}
+                    {reports === 'gestion-reportes' && item.orden_id && <a className="secondary-button" href="?vista=ordenes">Ver órdenes</a>}
+                    {reports === 'gestion-reportes' && item.tipo === 'VENCIMIENTO' && <a className="secondary-button" href="?vista=indicadores">Ir a indicadores</a>}
                     {!item.leida_en && <button type="button" className="secondary-button" disabled={reading} onClick={() => void mark(item)}>Marcar como leída</button>}
                   </div>
                 </article>

@@ -108,6 +108,7 @@ export default function ClasificacionIA() {
           <a className="accounts-current" href="?vista=ia" aria-current="page">Clasificación IA</a>
           <a className="accounts-profile" href="?vista=duplicados">Posibles duplicados</a>
           <a className="accounts-profile" href="?vista=ordenes">Órdenes de trabajo</a>
+          <a className="accounts-profile" href="?vista=indicadores">Indicadores</a>
         </nav>
         <a className="accounts-profile" href="?vista=ingresar">Mi sesión</a>
       </aside>

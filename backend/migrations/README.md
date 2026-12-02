@@ -19,6 +19,7 @@ psql -X -v ON_ERROR_STOP=1 -f backend/migrations/007_clasificacion_ia.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/008_ordenes_trabajo.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/009_operacion_cuadrillas.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/010_seguimiento_comunicaciones.up.sql
+psql -X -v ON_ERROR_STOP=1 -f backend/migrations/011_indicadores_vencimientos.up.sql
 ```
 
 En una base con `001` aplicada, ejecuta las migraciones pendientes en orden
@@ -43,6 +44,8 @@ Aplica `006_duplicados.down.sql` antes de revertir `005`. La reversión retira
 los candidatos pendientes y se detiene si existen decisiones o su historial.
 La reaplicación vuelve a detectar coincidencias vigentes. Para revertir tras
 una decisión, utiliza un respaldo validado y un plan de recuperación aprobado.
+
+`011` añade índices parciales y compuestos (`idx_ordenes_vencimiento` e `idx_reporte_historial_operacion_fecha`) para acelerar las consultas de indicadores, tiempos de atención y detección de vencimientos sin duplicar tablas existentes. Su reversión (`011_indicadores_vencimientos.down.sql`) elimina únicamente esos índices de forma segura.
 
 `010` crea el buzón interno con destinatarios individuales y publica las
 transiciones nuevas dentro de la transacción que registra el historial. El
