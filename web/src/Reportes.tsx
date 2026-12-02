@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   ReportRequestError, addReportComment, classifyReport, createReport,
-  getReportDetail, listAllReports, listMyReports, listReportCatalogs,
+  getReportDetail, isReportProtected, listAllReports, listMyReports, listReportCatalogs,
 } from './reportesApi'
 import type { ReportCatalogs, ReportDetail, ReportSummary } from './reportesApi'
 import EvidencePreview from './EvidencePreview'
 import ReportAIPanel from './ReportAIPanel'
+import ReportFollowupPanel from './ReportFollowupPanel'
+import ReportReopeningPanel from './ReportReopeningPanel'
 import './Accounts.css'
 import './Parametrizacion.css'
 import './Reportes.css'
@@ -20,7 +22,7 @@ type PageState =
 
 const dateFmt = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' })
 
-const duplicateHistory: Record<string, string> = {
+const operationLabels: Record<string, string> = {
   duplicidad_confirmada: 'Duplicidad confirmada',
   duplicidad_descartada: 'Coincidencia descartada',
   ia_aceptada: 'Recomendación IA aceptada',
@@ -28,19 +30,57 @@ const duplicateHistory: Record<string, string> = {
   ia_rechazada: 'Recomendación IA rechazada',
   orden_creada: 'Orden de trabajo creada',
   orden_asignada: 'Orden asignada a cuadrilla',
+  reapertura_solicitada: 'Reapertura solicitada',
+  reapertura_aprobada: 'Reapertura aprobada',
+  reapertura_rechazada: 'Reapertura rechazada',
+  informacion_solicitada: 'Información solicitada',
+  informacion_respondida: 'Información de seguimiento respondida',
+  resolucion_confirmada: 'Resolución confirmada',
+  reporte_cerrado: 'Cierre confirmado',
+  validacion_ciudadana: 'Validación ciudadana registrada',
 }
+const reportIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export default function Reportes({ mode }: { mode: Mode }) {
   const [page, setPage] = useState<PageState>({ kind: 'loading' })
   const [onlyPending, setOnlyPending] = useState(false)
   const [creating, setCreating] = useState(false)
   const [detail, setDetail] = useState<ReportDetail | null>(null)
+  const [detailQuery, setDetailQuery] = useState(() => {
+    const id = new URLSearchParams(window.location.search).get('reporte_id')
+    return id && reportIdPattern.test(id) ? { id } : null
+  })
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [coords, setCoords] = useState<{ lat: string; lng: string }>({ lat: '', lng: '' })
   const [previewUrl, setPreviewUrl] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
+  const detailHeading = useRef<HTMLHeadingElement>(null)
+
+  function openDetail(reportId: string) {
+    setDetail(null)
+    setError('')
+    setDetailQuery({ id: reportId })
+  }
+
+  useEffect(() => {
+    if (!detailQuery) return
+    const controller = new AbortController()
+    getReportDetail(detailQuery.id, controller.signal).then(nextDetail => {
+      if (!controller.signal.aborted) setDetail(nextDetail)
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('No pudimos cargar el detalle del reporte.')
+    }).finally(() => {
+      if (!controller.signal.aborted) setDetailQuery(current => current === detailQuery ? null : current)
+    })
+    return () => controller.abort()
+  }, [detailQuery])
+
+  const detailId = detail?.id
+  useEffect(() => {
+    if (detailId && page.kind === 'ready') detailHeading.current?.focus()
+  }, [detailId, page.kind])
 
   async function fetchList(currentMode: Mode, pendingFilter: boolean): Promise<PageState> {
     try {
@@ -84,15 +124,12 @@ export default function Reportes({ mode }: { mode: Mode }) {
 
   async function reload(selectedId?: string) {
     setPage({ kind: 'loading' })
-    const next = await fetchList(mode, onlyPending)
+    const [next, updated] = await Promise.all([
+      fetchList(mode, onlyPending),
+      selectedId ? getReportDetail(selectedId).catch(() => null) : null,
+    ])
+    if (selectedId) setDetail(updated)
     setPage(next)
-    if (selectedId) {
-      try {
-        setDetail(await getReportDetail(selectedId))
-      } catch {
-        setDetail(null)
-      }
-    }
   }
 
   function detectLocation() {
@@ -191,6 +228,7 @@ export default function Reportes({ mode }: { mode: Mode }) {
 
   const readyItems = page.kind === 'ready' ? page.items : []
   const pendingCount = readyItems.filter(r => r.clasificacion_pendiente).length
+  const protectedState = detail ? isReportProtected(detail.estado_codigo) : false
 
   return (
     <div className="accounts-shell">
@@ -208,6 +246,7 @@ export default function Reportes({ mode }: { mode: Mode }) {
               <a className="accounts-profile" href="?vista=ordenes">Órdenes de trabajo</a>
             </>
           )}
+          <a className="accounts-profile" href="?vista=notificaciones">Notificaciones</a>
         </nav>
         <a className="accounts-profile" href="?vista=ingresar">Mi sesión</a>
       </aside>
@@ -216,7 +255,12 @@ export default function Reportes({ mode }: { mode: Mode }) {
         <div className="accounts-heading">
           <h1 ref={heading} tabIndex={-1}>{mode === 'ciudadano' ? 'Mis reportes urbanos' : 'Bandeja de reportes'}</h1>
           {mode === 'ciudadano' && page.kind === 'ready' && (
-            <button className="submit-button" type="button" onClick={() => { setCreating(true); setDetail(null); setError('') }}>
+            <button className="submit-button" type="button" onClick={() => {
+              setDetailQuery(null)
+              setCreating(true)
+              setDetail(null)
+              setError('')
+            }}>
               Nuevo reporte
             </button>
           )}
@@ -319,10 +363,7 @@ export default function Reportes({ mode }: { mode: Mode }) {
                           <td>{r.clasificacion_pendiente ? 'Pendiente' : `${r.categoria_nombre ?? '—'}${r.prioridad_nombre ? ` · ${r.prioridad_nombre}` : ''}`}</td>
                           <td><span className={`accounts-pill ${r.clasificacion_pendiente ? 'inactive' : 'active'}`}>{r.estado_codigo}</span></td>
                           <td>
-                            <button type="button" className="secondary-button" onClick={async () => {
-                              setError('')
-                              try { setDetail(await getReportDetail(r.id)) } catch { setError('No pudimos cargar el detalle.') }
-                            }}>Ver detalle</button>
+                            <button type="button" className="secondary-button" onClick={() => openDetail(r.id)}>Ver detalle</button>
                           </td>
                         </tr>
                       ))}
@@ -332,12 +373,13 @@ export default function Reportes({ mode }: { mode: Mode }) {
               )}
             </section>
 
+            {detailQuery && <p role="status">Cargando detalle del reporte…</p>}
             {detail && (
               <section className="accounts-card" aria-label={`Detalle ${detail.codigo}`}>
                 <div className="accounts-heading" style={{ marginBottom: 12 }}>
                   <div>
                     <p className="eyebrow">{detail.codigo} · {detail.estado_codigo}</p>
-                    <h2>{detail.ubicacion_texto}</h2>
+                    <h2 ref={detailHeading} tabIndex={-1}>{detail.ubicacion_texto}</h2>
                   </div>
                   <button type="button" className="secondary-button" onClick={() => setDetail(null)}>Cerrar detalle</button>
                 </div>
@@ -348,8 +390,15 @@ export default function Reportes({ mode }: { mode: Mode }) {
                     {detail.evidencias.map(ev => (
                       <EvidencePreview key={ev.id} reportId={detail.id} evidenceId={ev.id} nombre={ev.nombre_archivo} />
                     ))}
+                    {!detail.evidencias.length && <p>No hay evidencias adjuntas.</p>}
+
+                    <ReportFollowupPanel key={`seguimiento-${detail.id}`} reportId={detail.id} mode={mode} onChanged={async message => {
+                      setNotice(message)
+                      await reload(detail.id)
+                    }} />
 
                     <h3 style={{ marginTop: 20 }}>Comentarios ({detail.comentarios.length})</h3>
+                    {!detail.comentarios.length && <p>No hay comentarios registrados.</p>}
                     {detail.comentarios.map(c => (
                       <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid #e6ece4' }}>
                         <strong>{c.autor_nombre}</strong> <small>({c.autor_rol} · {dateFmt.format(new Date(c.creado_en))})</small>
@@ -363,6 +412,10 @@ export default function Reportes({ mode }: { mode: Mode }) {
                       </div>
                       <button type="submit" className="secondary-button" disabled={busy}>Publicar comentario</button>
                     </form>
+                    <ReportReopeningPanel key={detail.id} reportId={detail.id} onChanged={async message => {
+                      setNotice(message)
+                      await reload(detail.id)
+                    }} />
                   </div>
 
                   <div>
@@ -371,19 +424,20 @@ export default function Reportes({ mode }: { mode: Mode }) {
                         <div>
                           <strong>Órdenes de trabajo (UIW-09)</strong>
                           <p style={{ margin: '2px 0 0', fontSize: 13 }}>
-                            {detail.prioridad_id
+                            {protectedState ? 'El estado de atención de este reporte impide crear nuevas órdenes.'
+                              : detail.prioridad_id
                               ? `Prioridad lista para orden: ${detail.prioridad_nombre}`
                               : 'Asigna una prioridad al reporte antes de crear una orden.'}
                           </p>
                         </div>
-                        {detail.prioridad_id && (
+                        {detail.prioridad_id && !protectedState && (
                           <a className="submit-button" style={{ textDecoration: 'none' }} href={`?vista=ordenes&reporte_id=${detail.id}`}>
                             Crear orden de trabajo
                           </a>
                         )}
                       </div>
                     )}
-                    {mode === 'funcionario' && page.catalogs && (
+                    {mode === 'funcionario' && page.catalogs && !protectedState && (
                       <ReportAIPanel
                         reportId={detail.id}
                         currentZonaId={detail.zona_id}
@@ -391,7 +445,7 @@ export default function Reportes({ mode }: { mode: Mode }) {
                         onClassified={() => reload(detail.id)}
                       />
                     )}
-                    {mode === 'funcionario' && page.catalogs && (
+                    {mode === 'funcionario' && page.catalogs && !protectedState && (
                       <div style={{ marginBottom: 20, padding: 14, border: '1px solid #dce4dc', borderRadius: 12 }}>
                         <h3>Clasificación manual (RF-023)</h3>
                         <form onSubmit={submitClassification}>
@@ -421,7 +475,8 @@ export default function Reportes({ mode }: { mode: Mode }) {
                             <select id="f-est" name="estado_codigo" defaultValue={detail.estado_codigo}>
                               <option value="recibido">recibido</option>
                               <option value="clasificado">clasificado</option>
-                              {page.catalogs.estados.map(s => <option key={s.id} value={s.codigo}>{s.nombre}</option>)}
+                              {page.catalogs.estados.filter(state => !isReportProtected(state.codigo) && !['recibido', 'clasificado'].includes(state.codigo))
+                                .map(s => <option key={s.id} value={s.codigo}>{s.nombre}</option>)}
                             </select>
                           </div>
                           <div className="field">
@@ -434,10 +489,12 @@ export default function Reportes({ mode }: { mode: Mode }) {
                     )}
 
                     <h3>Historial ({detail.historial.length})</h3>
+                    {!detail.historial.length && <p>No hay acciones registradas.</p>}
                     <div className="rep-timeline">
                       {detail.historial.map(h => (
                         <div key={h.id} className="rep-timeline-item">
-                          <strong>{duplicateHistory[h.operacion] ?? h.operacion.toUpperCase()}{h.estado_nuevo ? ` → ${h.estado_nuevo}` : ''}</strong>
+                          <strong>{operationLabels[h.operacion] ?? h.operacion.toUpperCase()}{h.estado_nuevo ? ` → ${h.estado_nuevo}` : ''}</strong>
+                          {h.estado_anterior && h.estado_nuevo && h.estado_nuevo !== h.estado_anterior && <div><small>Estado anterior {h.estado_anterior}</small></div>}
                           <small>{h.actor_nombre} ({h.actor_rol}) · {dateFmt.format(new Date(h.fecha))}</small>
                         </div>
                       ))}

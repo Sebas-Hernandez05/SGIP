@@ -1,0 +1,64 @@
+.notice-inbox-filters {
+  padding: 16px 24px;
+  background: #f4f6f1;
+  border-bottom: 1px solid #e5ebe0;
+}
+
+.notice-inbox-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.notice-inbox-filters input {
+  accent-color: #17634e;
+}
+
+.notice-inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notice-inbox-list li + li {
+  border-top: 1px solid #e5ebe0;
+}
+
+.notice-inbox-item {
+  display: grid;
+  gap: 8px;
+  padding: 20px 24px;
+}
+
+.notice-inbox-item header,
+.notice-inbox-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.notice-inbox-item header {
+  justify-content: space-between;
+}
+
+.notice-inbox-item h2,
+.notice-inbox-item p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice-inbox-item h2 {
+  font-size: 17px;
+  color: #173d35;
+}
+
+.notice-inbox-item time,
+.notice-inbox-item small {
+  color: #54645d;
+  font-size: 13px;
+}
+
+.notice-inbox-actions .secondary-button {
+  margin: 4px 0 0;
+}

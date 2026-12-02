@@ -7,7 +7,7 @@ import {
 import type {
   OrderCatalogs, OrderDetail, OrderSummary, SquadCompatibilityPage,
 } from './ordenesApi'
-import { listAllReports } from './reportesApi'
+import { isReportProtected, listAllReports } from './reportesApi'
 import type { ReportSummary } from './reportesApi'
 import './Accounts.css'
 
@@ -127,7 +127,7 @@ export default function Ordenes() {
   async function submitCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
-    if (!selectedReportId || !fechaObjetivo || !recursos.trim()) {
+    if (!selectedReport || !fechaObjetivo || !recursos.trim()) {
       setError('Selecciona el reporte, la fecha objetivo y los recursos requeridos.')
       return
     }
@@ -208,11 +208,9 @@ export default function Ordenes() {
   }
 
   const eligibleReports = page.kind === 'ready'
-    ? page.reports.filter(r => r.prioridad_id !== null)
+    ? page.reports.filter(r => r.prioridad_id !== null && !isReportProtected(r.estado_codigo))
     : []
-  const selectedReport = page.kind === 'ready'
-    ? page.reports.find(r => r.id === selectedReportId) ?? null
-    : null
+  const selectedReport = eligibleReports.find(r => r.id === selectedReportId)
 
   return (
     <div className="accounts-shell">
@@ -257,7 +255,7 @@ export default function Ordenes() {
               <form onSubmit={submitCreate} noValidate>
                 <div className="field">
                   <label htmlFor="ord-rep">Reporte asociado (con prioridad asignada) *</label>
-                  <select id="ord-rep" value={selectedReportId} onChange={e => setSelectedReportId(e.target.value)} required>
+                  <select id="ord-rep" value={selectedReport?.id ?? ''} onChange={e => setSelectedReportId(e.target.value)} required>
                     <option value="">Selecciona un reporte clasificado</option>
                     {eligibleReports.map(r => (
                       <option key={r.id} value={r.id}>
@@ -267,6 +265,7 @@ export default function Ordenes() {
                   </select>
                 </div>
 
+                {selectedReportId && !selectedReport && <p>El reporte elegido no está habilitado para crear una orden.</p>}
                 {selectedReport && (
                   <p style={{ margin: '0 0 12px', padding: 10, borderRadius: 8, background: '#f5f8f4', border: '1px solid #dce4dc' }}>
                     <strong>Prioridad derivada del reporte (RF-038):</strong> {selectedReport.prioridad_nombre ?? 'Sin prioridad'}

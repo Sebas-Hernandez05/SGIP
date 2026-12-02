@@ -179,6 +179,7 @@ export default function Login() {
         {view.session.usuario.rol === 'funcionario' && <p>
           <a href="?vista=gestion-reportes">Gestionar reportes</a> · <a href="?vista=duplicados">Posibles duplicados</a>
         </p>}
+        <p><a href="?vista=notificaciones">Notificaciones</a></p>
         <button className="secondary-button" type="button" onClick={() => void closeSession()}>Cerrar sesión</button>
       </div> : view.kind === 'closing' || view.kind === 'close-error' ? <>
         <h2 id="login-title" ref={heading} tabIndex={-1}>Cerrar sesión</h2>

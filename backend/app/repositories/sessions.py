@@ -108,8 +108,9 @@ class SessionsRepository:
     @staticmethod
     def _lock_account(cursor, account_id) -> dict | None:
         # Every session writer takes the same lock before looking at session state.
+        # Foreign keys can still reference the account from concurrent authorized transactions.
         return cursor.execute(
             """SELECT id, nombre, correo, rol, estado, password_hash
-               FROM ciudadanos WHERE id = %s FOR UPDATE""",
+               FROM ciudadanos WHERE id = %s FOR NO KEY UPDATE""",
             (account_id,),
         ).fetchone()

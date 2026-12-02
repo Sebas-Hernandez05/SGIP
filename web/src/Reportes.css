@@ -77,6 +77,54 @@
   margin-top: 8px;
 }
 
+.rep-reopening,
+.rep-followup {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #dce4dc;
+  border-radius: 12px;
+}
+
+.rep-reopening h3,
+.rep-reopening h4,
+.rep-followup h3,
+.rep-followup h4 {
+  margin-top: 0;
+}
+
+.rep-reopening-list {
+  display: grid;
+  gap: 10px;
+  padding-left: 20px;
+}
+
+.rep-reopening-list p,
+.rep-reopening-confirm p,
+.rep-followup-comment {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.rep-reopening-confirm {
+  padding: 12px;
+  border: 1px solid #cbd8c9;
+  border-radius: 10px;
+  background: #f4f6f1;
+}
+
+.rep-reopening-confirm .accounts-dialog-actions,
+.rep-followup-workflow .accounts-dialog-actions {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.rep-followup-workflow {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #dce4dc;
+}
+
 @media (max-width: 860px) {
   .rep-stats,
   .rep-detail-grid {

@@ -65,6 +65,8 @@ class OrdenesService:
         with self._sessions.authorized_transaction(self._token, self._channel, self._verified) as (cursor, actor, _):
             self._require_staff_web(actor)
             report = self._repository.get_report_for_order(cursor, payload.reporte_id)
+            if report["estado_codigo"] in {"resuelto", "cerrado"}:
+                raise OrderConflict("No se puede crear una orden para un reporte resuelto o cerrado.")
             if report["prioridad_id"] is None:
                 raise OrderRuleError(
                     "El reporte asociado debe tener una prioridad asignada antes de crear la orden de trabajo."

@@ -185,6 +185,11 @@ export default function OrdenesCuadrillaScreen() {
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.headerRow}>
           <Text accessibilityRole="header" style={styles.title}>Órdenes de cuadrilla</Text>
+          <Link href="/notificaciones" asChild>
+            <Pressable accessibilityRole="link" style={styles.linkBtn}>
+              <Text style={styles.linkBtnText}>Notificaciones</Text>
+            </Pressable>
+          </Link>
           <Link href={'/ingresar' as never} asChild>
             <Pressable accessibilityRole="button" style={styles.linkBtn}>
               <Text style={styles.linkBtnText}>Mi sesión</Text>

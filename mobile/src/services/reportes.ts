@@ -39,14 +39,19 @@ export function evidenceImageUrl(reportId: string, evidenceId: string): string {
   return apiUrl(`/api/v1/reportes/${reportId}/evidencias/${evidenceId}`, 'reportes');
 }
 
-async function fetchJson<T>(path: string, auth: MobileReportAuth, init: RequestInit = {}): Promise<T> {
+export async function fetchMobileReportJson<T>(
+  path: string,
+  auth: MobileReportAuth,
+  init: RequestInit = {},
+  service: 'reportes' | 'notificaciones' = 'reportes',
+): Promise<T> {
   const controller = new AbortController();
   const isMultipart = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const timer = setTimeout(() => controller.abort(), isMultipart ? 45000 : 15000);
   try {
     const headers: Record<string, string> = { ...authHeaders(auth) };
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
-    const res = await fetch(apiUrl(`/api/v1/reportes${path}`, 'reportes'), {
+    const res = await fetch(apiUrl(`/api/v1/${service}${path}`, service), {
       ...init,
       credentials: auth.canal === 'web' ? 'include' : 'omit',
       headers,
@@ -55,12 +60,12 @@ async function fetchJson<T>(path: string, auth: MobileReportAuth, init: RequestI
     if (!res.ok) {
       if (res.status === 401) throw new MobileReportError(401, 'Tu sesión expiró. Ingresa nuevamente.');
       if (res.status === 403) throw new MobileReportError(403, 'No tienes permiso para realizar esta acción.');
-      if (res.status === 422) {
+      if ([409, 422].includes(res.status)) {
         const body = await res.json().catch(() => null) as { detail?: unknown } | null;
         const msg = typeof body?.detail === 'string' && body.detail
           ? body.detail
           : 'Revisa la ubicación, descripción o fotografía.';
-        throw new MobileReportError(422, msg);
+        throw new MobileReportError(res.status, msg);
       }
       throw new MobileReportError(res.status, 'El servicio no está disponible en este momento.');
     }
@@ -74,19 +79,19 @@ async function fetchJson<T>(path: string, auth: MobileReportAuth, init: RequestI
 }
 
 export function listMyMobileReports(auth: MobileReportAuth) {
-  return fetchJson<{ items: MobileReportSummary[] }>('/mios', auth);
+  return fetchMobileReportJson<{ items: MobileReportSummary[] }>('/mios', auth);
 }
 
 export function getMobileReportDetail(auth: MobileReportAuth, id: string) {
-  return fetchJson<MobileReportDetail>(`/${id}`, auth);
+  return fetchMobileReportJson<MobileReportDetail>(`/${id}`, auth);
 }
 
 export function createMobileReport(auth: MobileReportAuth, form: FormData) {
-  return fetchJson<MobileReportDetail>('', auth, { method: 'POST', body: form });
+  return fetchMobileReportJson<MobileReportDetail>('', auth, { method: 'POST', body: form });
 }
 
 export function addMobileReportComment(auth: MobileReportAuth, id: string, contenido: string) {
-  return fetchJson(`/${id}/comentarios`, auth, {
+  return fetchMobileReportJson(`/${id}/comentarios`, auth, {
     method: 'POST',
     body: JSON.stringify({ contenido }),
   });
