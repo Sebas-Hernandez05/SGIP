@@ -1,0 +1,25 @@
+name: Evaluar vencimientos programado
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  evaluar-vencimientos:
+    name: Ejecutar evaluador de vencimientos (CLI)
+    runs-on: ubuntu-latest
+    if: ${{ vars.SGIP_PROD_CRON_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Instalar dependencias backend
+        run: python -m pip install -r backend/requirements.txt
+      - name: Ejecutar python -m app.jobs.evaluar_vencimientos
+        working-directory: backend
+        env:
+          APP_ENV: production
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: python -m app.jobs.evaluar_vencimientos

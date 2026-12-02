@@ -385,3 +385,18 @@ def test_d15_production_web_bff_hmac_and_mobile_attestation_gate(db, monkeypatch
                 headers=MOBILE,
                 json={"correo": crew_email, "contrasena": PASSWORD},
             ).status_code == 403
+
+
+def test_health_endpoint_and_production_db_tls_enforcement(monkeypatch):
+    from app.core.database import DatabaseUnavailable, _validated_dsn
+
+    monkeypatch.setenv("APP_ENV", "production")
+    with pytest.raises(DatabaseUnavailable):
+        _validated_dsn("postgresql://u:p@db.example:5432/postgres?sslmode=disable")
+    _, kwargs = _validated_dsn("postgresql://u:p@db.example:5432/postgres")
+    assert kwargs["sslmode"] == "require"
+
+    with client() as http:
+        res = http.get("/api/v1/salud")
+        assert res.status_code == 200
+        assert res.json() == {"ok": True}

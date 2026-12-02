@@ -69,9 +69,10 @@ def _production_channel_verified(request: Request, channel: Channel) -> bool:
         return False
     if abs(int(time.time()) - ts) > 60:
         return False
+    target = f"{request.url.path}?{request.url.query}" if request.url.query else request.url.path
     expected = hmac.new(
         secret,
-        f"web:{ts}:{origins[0]}:{request.method.upper()}:{request.url.path}".encode("utf-8"),
+        f"web:{ts}:{origins[0]}:{request.method.upper()}:{target}".encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
     return secrets.compare_digest(sig_vals[0].lower(), expected)
