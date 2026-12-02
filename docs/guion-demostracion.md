@@ -1,10 +1,10 @@
 # Guion de Demostración y Sustentación Técnica · SGIP `v1.0.0`
 
 ## 1. Datos ficticios sugeridos para la demostración
-- **Ciudadano:** `Laura Gómez (Ficticia)` · `ciudadano.demo@pereira.test` (Web / Android APK).
-- **Funcionario:** `Carlos Mejía (Ficticio)` · `funcionario.demo@pereira.test` (Solo Web).
-- **Cuadrilla:** `Cuadrilla Alumbrado Norte` (`cuadrilla.demo@pereira.test`, Solo Android APK).
-- **Administrador:** `Admin Demo` · `admin.demo@pereira.test` (Solo Web).
+- **Ciudadano:** `Laura Gómez (Ficticia)` · `ciudadano.demo@example.com` (Web / Android APK).
+- **Funcionario:** `Carlos Mejía (Ficticio)` · `funcionario.demo@example.com` (Solo Web).
+- **Cuadrilla:** `Cuadrilla Alumbrado Norte` (`cuadrilla.demo@example.com`, Solo Android APK).
+- **Administrador:** `Admin Demo` · `admin.demo@example.com` (Solo Web).
 
 ## 2. Escenario de demostración extremo a extremo (11 pasos)
 1. **Registro e inicio de sesión ciudadano (Android APK):** registrar a `ciudadano.demo@pereira.test` (`201`, sin sesión automática) e iniciar sesión verificando atestación Android Keystore + PoP.
@@ -30,3 +30,17 @@
 3. Instalación del APK `release` compilado con la URL HTTPS desplegada en Moto Edge 60 Fusion usando **datos móviles** (sin USB, Metro ni Expo Go) y verificación de los 4 roles + revocación.
 4. Ejecución de `python -m app.jobs.evaluar_vencimientos` con rol `sgip_cron` y `sslmode=verify-full` contra Supabase producción.
 5. Medición de latencias reales (`RNF-09` incluyendo arranque en frío) y captura en `docs/evidencias-y-limitaciones.md`.
+
+## 5. Procedimiento de recuperación ante fallos y alternativa local (sin desactivar seguridad)
+
+### Recuperación en demostración en vivo
+- **Render suspendido (`502`/latencia inicial):** consultar `GET /api/v1/salud` 60–90 s antes de iniciar la sustentación para despertar el contenedor.
+- **Límite o indisponibilidad de Gemini (`429`/`503`):** continuar la demostración usando clasificación manual (`PATCH /api/v1/reportes/{id}/clasificacion`, `RR-01`/`RR-02`).
+- **Fallo de red móvil durante subida de evidencia:** conservar la pantalla abierta y reintentar; el cliente conserva `Idempotency-Key` (`012`).
+
+### Alternativa local verificada (manteniendo `APP_ENV=production` y `D15`)
+Verificada en Windows (`sgip_demo_local`, `001`–`013`):
+1. **Base de datos y API (`uvicorn`):** PostgreSQL 16.16 local con `001`–`013` y `uvicorn app.main:app --host 127.0.0.1 --port 18010 --proxy-headers --forwarded-allow-ips=127.0.0.1` en `APP_ENV=production` (`HTTPSRedirectMiddleware` activo: sin `X-Forwarded-Proto: https` devuelve `307`).
+2. **Proxy TLS + BFF Web (`web/server.mjs`):** el BFF Node exige `Origin` permitido y firma HMAC (`403` si falta); en navegador se requiere terminación TLS local (p. ej. proxy inverso HTTPS con certificado local confiable) para que las cookies `__Host-sgip_session` (`Secure`) sean enviadas por el navegador. Con `X-Forwarded-Proto: https` en loopback confiable, `funcionario` obtiene `201` con `__Host-sgip_session` (`Secure`) y `cuadrilla` es rechazada (`403`).
+3. **APK Android (`URL` embebida):** la APK `release` (`assembleRelease`) embebe `EXPO_PUBLIC_API_URL` al compilar; por ello, una APK compilada para Render **no** puede apuntar a `127.0.0.1`. Para respaldo local USB sin internet debe mantenerse instalada la compilación USB de respaldo (`assembleDebug` firmada con `sgip-release.jks`) conectada vía `adb reverse` (`18010`/`8081`); sin atestación válida, el backend responde `403`.
+4. **Gemini sin internet:** si no hay conectividad externa, Gemini devuelve error controlado (`503`) y el funcionario clasifica manualmente.

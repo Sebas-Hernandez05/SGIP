@@ -10,6 +10,10 @@
 - `web` (`node --test tests/bff.test.mjs`): `2/2` pruebas `OK` (código `0`).
 - `mobile` (`node --test tests\*.test.mjs`): `16/16` pruebas `OK` (código `0`).
 
+## Análisis de integración con `origin/entrega/despliegue-web-api` (sin merge)
+- `git merge-tree --write-tree` detectó 3 conflictos potenciales de contenido en `README.md`, `docs/despliegue-produccion.md` y `docs/matriz-trazabilidad-sgip.md` (porque `entrega/despliegue-web-api` partió de `9704b42` antes de `0c29c95`).
+- **Propuesta de integración ordenada:** 1) integrar primero `entrega/despliegue` (`0c29c95`) en `develop` o actualizar `entrega/despliegue-web-api` sobre `entrega/despliegue`; 2) integrar `entrega/despliegue-web-api` (`13.2.2`); 3) integrar `entrega/documentacion-qa` (`13.3.1`) resolviendo únicamente el índice de `README.md`; 4) ejecutar `13.3.2` y cerrar `v1.0.0` en `main`.
+
 ## Pendientes reales exclusivos de producción (`13.2.2` y cierre `13.3`)
 - URL pública HTTPS de SGIP y API en Render + verificación del BFF web desplegado (`D15`, `RF-002`, `RNF-03`, `RR-09`, `RR-10`).
 - Aplicación de migraciones `001`–`013`, bucket privado `sgip-evidencias` y rol `sgip_cron` en Supabase producción.

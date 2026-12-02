@@ -55,7 +55,7 @@ Después conecta [web](web/README.md) y [móvil](mobile/RF001.md) a la URL de la
 - [Integración real de Gemini API](docs/integracion-gemini.md).
 - [Seguridad y canal operativo D15 / Android Key Attestation](docs/d15-canal-operativo.md).
 - [Matriz de trazabilidad integral](docs/matriz-trazabilidad-sgip.md), [evidencias y limitaciones conocidas](docs/evidencias-y-limitaciones.md).
-- [Guion de demostración y sustentación](docs/guion-demostracion.md) y [notas de lanzamiento `v1.0.0`](docs/notas-lanzamiento-v1.0.0.md).
+- [Guion de demostración y sustentación](docs/guion-demostracion.md), [protocolo de aceptación en producción](docs/protocolo-aceptacion-produccion.md) y [notas de lanzamiento `v1.0.0`](docs/notas-lanzamiento-v1.0.0.md).
 
 ## Desarrollo coordinado
 
