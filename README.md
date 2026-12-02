@@ -45,6 +45,18 @@ El modelo lógico de 32 entidades y 65 relaciones es una referencia documental; 
 Ejecuta la API y sus pruebas con [Python y PostgreSQL nativo](backend/README.md).
 Después conecta [web](web/README.md) y [móvil](mobile/RF001.md) a la URL de la API.
 
+## Documentación definitiva (`v1.0.0`)
+
+- [Manual técnico de instalación y ejecución](docs/manual-tecnico.md) y [despliegue en producción](docs/despliegue-produccion.md).
+- [Manuales de usuario (Ciudadano, Funcionario, Administrador y Cuadrilla)](docs/manuales-usuario.md).
+- [Arquitectura del sistema y diagramas](docs/arquitectura.md).
+- [Modelo de base de datos y diccionario de datos (`001`–`013`)](docs/modelo-datos-diccionario.md).
+- [Documentación de la API Central (`/api/v1`)](docs/api-sgip.md).
+- [Integración real de Gemini API](docs/integracion-gemini.md).
+- [Seguridad y canal operativo D15 / Android Key Attestation](docs/d15-canal-operativo.md).
+- [Matriz de trazabilidad integral](docs/matriz-trazabilidad-sgip.md), [evidencias y limitaciones conocidas](docs/evidencias-y-limitaciones.md).
+- [Guion de demostración y sustentación](docs/guion-demostracion.md) y [notas de lanzamiento `v1.0.0`](docs/notas-lanzamiento-v1.0.0.md).
+
 ## Desarrollo coordinado
 
 Consulta la [guía de orquestación](docs/orquestacion-agentes.md) para trabajar
