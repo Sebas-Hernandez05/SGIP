@@ -1,4 +1,4 @@
-import { apiUrl } from './api.ts';
+import { apiUrl, uploadMultipartWithXhr } from './api.ts';
 import { authHeaders, type MobileReportAuth } from './reportes.ts';
 
 export type EvidenceMoment = 'antes' | 'durante' | 'despues';
@@ -85,27 +85,6 @@ export function squadEvidenceImageUrl(orderId: string, evidenceId: string): stri
   return apiUrl(`/api/v1/ordenes/${orderId}/evidencias/${evidenceId}`, 'ordenes');
 }
 
-async function uploadWithXhr(
-  url: string,
-  headers: Record<string, string>,
-  form: FormData,
-  withCredentials: boolean,
-): Promise<{ status: number; bodyText: string }> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
-    xhr.timeout = 45000;
-    xhr.withCredentials = withCredentials;
-    for (const [k, v] of Object.entries(headers)) {
-      xhr.setRequestHeader(k, v);
-    }
-    xhr.onload = () => resolve({ status: xhr.status, bodyText: xhr.responseText ?? '' });
-    xhr.onerror = () => reject(new Error('xhr_network_error'));
-    xhr.ontimeout = () => reject(new Error('xhr_timeout'));
-    xhr.send(form);
-  });
-}
-
 async function fetchOrderJson<T>(path: string, auth: MobileReportAuth, init: RequestInit = {}): Promise<T> {
   const controller = new AbortController();
   const isMultipart = typeof FormData !== 'undefined' && init.body instanceof FormData;
@@ -118,7 +97,7 @@ async function fetchOrderJson<T>(path: string, auth: MobileReportAuth, init: Req
     let status: number;
     let parsed: unknown = null;
     if (isMultipart && typeof XMLHttpRequest !== 'undefined') {
-      const res = await uploadWithXhr(targetUrl, headers, init.body as FormData, auth.canal === 'web');
+      const res = await uploadMultipartWithXhr(targetUrl, headers, init.body as FormData, auth.canal === 'web');
       status = res.status;
       if (res.bodyText) {
         try { parsed = JSON.parse(res.bodyText); } catch { parsed = null; }

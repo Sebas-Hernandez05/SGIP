@@ -229,8 +229,9 @@ class OrdenesService:
                 raise OrderRuleError("Formato de fotografía no admitido por la parametrización vigente.")
             if not _valid_image_signature(photo_bytes, mime):
                 raise OrderRuleError("El contenido del archivo no corresponde a una imagen válida.")
-            if len(photo_bytes) > max_bytes:
-                raise OrderRuleError("La fotografía supera el tamaño máximo permitido.")
+            field_max_bytes = min(max_bytes, 5 * 1024 * 1024)
+            if len(photo_bytes) > field_max_bytes:
+                raise OrderRuleError("La fotografía supera el tamaño máximo permitido (5 MiB).")
 
             ext = Path(photo_name or "evidencia.jpg").suffix.lower() or ".jpg"
             if ext not in {".jpg", ".jpeg", ".png", ".webp"}:

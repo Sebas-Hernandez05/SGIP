@@ -1,4 +1,4 @@
-import { apiUrl } from './api.ts';
+import { apiUrl, uploadMultipartWithXhr } from './api.ts';
 
 export type MobileReportSummary = {
   id: string;
@@ -51,25 +51,38 @@ export async function fetchMobileReportJson<T>(
   try {
     const headers: Record<string, string> = { ...authHeaders(auth) };
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
-    const res = await fetch(apiUrl(`/api/v1/${service}${path}`, service), {
-      ...init,
-      credentials: auth.canal === 'web' ? 'include' : 'omit',
-      headers,
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      if (res.status === 401) throw new MobileReportError(401, 'Tu sesión expiró. Ingresa nuevamente.');
-      if (res.status === 403) throw new MobileReportError(403, 'No tienes permiso para realizar esta acción.');
-      if ([409, 422].includes(res.status)) {
-        const body = await res.json().catch(() => null) as { detail?: unknown } | null;
+    const targetUrl = apiUrl(`/api/v1/${service}${path}`, service);
+    let status: number;
+    let parsed: unknown = null;
+    if (isMultipart && typeof XMLHttpRequest !== 'undefined') {
+      const res = await uploadMultipartWithXhr(targetUrl, headers, init.body as FormData, auth.canal === 'web');
+      status = res.status;
+      if (res.bodyText) {
+        try { parsed = JSON.parse(res.bodyText); } catch { parsed = null; }
+      }
+    } else {
+      const res = await fetch(targetUrl, {
+        ...init,
+        credentials: auth.canal === 'web' ? 'include' : 'omit',
+        headers,
+        signal: controller.signal,
+      });
+      status = res.status;
+      parsed = await res.json().catch(() => null);
+    }
+    if (status < 200 || status >= 300) {
+      if (status === 401) throw new MobileReportError(401, 'Tu sesión expiró. Ingresa nuevamente.');
+      if (status === 403) throw new MobileReportError(403, 'No tienes permiso para realizar esta acción.');
+      if ([409, 422].includes(status)) {
+        const body = parsed as { detail?: unknown } | null;
         const msg = typeof body?.detail === 'string' && body.detail
           ? body.detail
           : 'Revisa la ubicación, descripción o fotografía.';
-        throw new MobileReportError(res.status, msg);
+        throw new MobileReportError(status, msg);
       }
-      throw new MobileReportError(res.status, 'El servicio no está disponible en este momento.');
+      throw new MobileReportError(status, 'El servicio no está disponible en este momento.');
     }
-    return (await res.json()) as T;
+    return parsed as T;
   } catch (err) {
     if (err instanceof MobileReportError) throw err;
     throw new MobileReportError(0, 'No pudimos conectar con el servidor. Revisa tu conexión.');

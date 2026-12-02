@@ -63,6 +63,7 @@ export default function Ordenes() {
   const [actTitulo, setActTitulo] = useState('')
   const [actDesc, setActDesc] = useState('')
   const [obsCreate, setObsCreate] = useState('')
+  const [createError, setCreateError] = useState('')
 
   const [detail, setDetail] = useState<OrderDetail | null>(null)
   const [squadsPage, setSquadsPage] = useState<SquadCompatibilityPage | null>(null)
@@ -127,11 +128,18 @@ export default function Ordenes() {
   async function submitCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
-    if (!selectedReport || !fechaObjetivo || !recursos.trim()) {
-      setError('Selecciona el reporte, la fecha objetivo y los recursos requeridos.')
+    const missing: string[] = []
+    if (!selectedReport) missing.push('reporte asociado')
+    if (!fechaObjetivo) missing.push('fecha y hora objetivo')
+    if (!recursos.trim()) missing.push('recursos requeridos')
+    if (missing.length > 0) {
+      const msg = `Falta completar: ${missing.join(', ')}.`
+      setCreateError(msg)
+      setError(msg)
       return
     }
     setBusy(true)
+    setCreateError('')
     setError('')
     setNotice('')
     try {
@@ -156,7 +164,9 @@ export default function Ordenes() {
       setNotice(`Orden ${created.codigo} creada con prioridad ${created.prioridad_nombre}.`)
       await loadAll(created.id)
     } catch (err) {
-      setError(err instanceof OrderRequestError ? err.message : 'No pudimos crear la orden de trabajo.')
+      const msg = err instanceof OrderRequestError ? err.message : 'No pudimos crear la orden de trabajo.'
+      setCreateError(msg)
+      setError(msg)
     } finally {
       setBusy(false)
     }
@@ -348,6 +358,8 @@ export default function Ordenes() {
                   <label htmlFor="ord-obs">Observación de creación (opcional)</label>
                   <input id="ord-obs" value={obsCreate} onChange={e => setObsCreate(e.target.value)} />
                 </div>
+
+                {createError && <p className="accounts-error" role="alert" style={{ marginBottom: 12 }}>{createError}</p>}
 
                 <button type="submit" className="submit-button" disabled={busy}>
                   {busy ? 'Guardando…' : 'Crear orden de trabajo'}

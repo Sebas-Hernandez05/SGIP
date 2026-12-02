@@ -317,8 +317,8 @@ export default function Reportes({ mode }: { mode: Mode }) {
                     <textarea id="r-desc" name="descripcion" rows={3} placeholder="Describe qué ocurre y puntos de referencia..." />
                   </div>
                   <div className="field">
-                    <label htmlFor="r-foto">Fotografía opcional (JPG o PNG)</label>
-                    <input id="r-foto" name="foto" type="file" accept="image/jpeg,image/png" onChange={e => {
+                    <label htmlFor="r-foto">Fotografía opcional (JPG, PNG o WEBP)</label>
+                    <input id="r-foto" name="foto" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => {
                       const f = e.target.files?.[0]
                       setPreviewUrl(f ? URL.createObjectURL(f) : '')
                     }} />

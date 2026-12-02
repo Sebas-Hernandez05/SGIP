@@ -328,3 +328,60 @@ def test_reversal_refuses_to_discard_existing_restricted_accounts(db):
     with psycopg.connect(db) as conn:
         assert conn.execute("SELECT rol FROM ciudadanos WHERE id = %s", (account_id,)).fetchone() == ("cuadrilla",)
         assert conn.execute("SELECT to_regclass('sesiones_usuario') IS NOT NULL").fetchone() == (True,)
+
+
+def test_d15_production_web_bff_hmac_and_mobile_attestation_gate(db, monkeypatch):
+    import hashlib
+    import hmac
+    import time
+
+    _, staff_email = seed_account(db, "funcionario")
+    _, crew_email = seed_account(db, "cuadrilla")
+    secret = "prod-bff-canal-secret-ficticio-32bytes-minimo"
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("SGIP_WEB_CANAL_SECRET", secret)
+
+    with client() as http:
+        # Forged client header without BFF HMAC is rejected (403)
+        assert http.post(
+            SESSION_URL,
+            headers=WEB,
+            json={"correo": staff_email, "contrasena": PASSWORD},
+        ).status_code == 403
+
+        # Replayed/expired timestamp (> 60s) is rejected (403)
+        old_ts = str(int(time.time()) - 120)
+        old_sig = hmac.new(
+            secret.encode("utf-8"), f"web:{old_ts}:{ORIGIN}:POST:{SESSION_URL}".encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+        assert http.post(
+            SESSION_URL,
+            headers={**WEB, "X-SGIP-Canal-Ts": old_ts, "X-SGIP-Canal-Firma": old_sig},
+            json={"correo": staff_email, "contrasena": PASSWORD},
+        ).status_code == 403
+
+        # Valid BFF HMAC attestation on web succeeds (201), but cannot be reused on another endpoint (403)
+        now_ts = str(int(time.time()))
+        now_sig = hmac.new(
+            secret.encode("utf-8"), f"web:{now_ts}:{ORIGIN}:POST:{SESSION_URL}".encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+
+        ok = http.post(
+            SESSION_URL,
+            headers={**WEB, "X-SGIP-Canal-Ts": now_ts, "X-SGIP-Canal-Firma": now_sig},
+            json={"correo": staff_email, "contrasena": PASSWORD},
+        )
+        assert ok.status_code == 201
+
+        assert http.get(
+            CURRENT_URL,
+            headers={**WEB, "X-SGIP-Canal-Ts": now_ts, "X-SGIP-Canal-Firma": now_sig},
+        ).status_code == 403
+
+        # Mobile in production remains blocked (403) until Play Integrity / App Attest on native build
+        with client() as http_mob:
+            assert http_mob.post(
+                SESSION_URL,
+                headers=MOBILE,
+                json={"correo": crew_email, "contrasena": PASSWORD},
+            ).status_code == 403

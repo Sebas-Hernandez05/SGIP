@@ -19,3 +19,25 @@ export function apiUrl(path: string, service: 'registro' | 'inicio de sesión' |
   }
   return `${base.toString().replace(/\/$/, '')}${path}`;
 }
+
+/** Uploads a multipart FormData payload via XMLHttpRequest for native Android/iOS compatibility. */
+export async function uploadMultipartWithXhr(
+  url: string,
+  headers: Record<string, string>,
+  form: FormData,
+  withCredentials: boolean,
+): Promise<{ status: number; bodyText: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.timeout = 45000;
+    xhr.withCredentials = withCredentials;
+    for (const [k, v] of Object.entries(headers)) {
+      xhr.setRequestHeader(k, v);
+    }
+    xhr.onload = () => resolve({ status: xhr.status, bodyText: xhr.responseText ?? '' });
+    xhr.onerror = () => reject(new Error('xhr_network_error'));
+    xhr.ontimeout = () => reject(new Error('xhr_timeout'));
+    xhr.send(form);
+  });
+}

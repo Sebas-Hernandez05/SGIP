@@ -1,40 +1,47 @@
-# Instrucción 12.1 · Auditoría integral, integración y seguridad (entrega intermedia)
+# Instrucción 12.1 y 12.2 · Auditoría integral, integración, seguridad y aceptación física
 
 02/12/2026. Rama `entrega/integracion-final` desde `develop`
-`1a5c99c3adecd463f0f2b667c0075fd647b99645` (PR #20).
+`1a5c99c3adecd463f0f2b667c0075fd647b99645` (PR #20). Commit intermedio previo: `cd37c4de4bd5a5f25407b1616f0eb55094eaa39e`.
 [Matriz de trazabilidad integral](../docs/matriz-trazabilidad-sgip.md) ·
+[D15 canal operativo](../docs/d15-canal-operativo.md) ·
 [Contrato indicadores](../docs/contrato-indicadores.md)
 
-> **Estado de avance intermedio:** la auditoría técnica de la **instrucción 12.1** está completada, pero las **decisiones pendientes** (`D15`, `UIM-10`, `RN-02`, `D04`, `D07`, `D09`) y la **aceptación física integral en Moto Edge 60 Fusion (instrucción 12.2)** todavía no están completas. Esta entrega intermedia conserva el avance en `entrega/integracion-final` sin integrarlo a `develop`.
+> **Estado:** **instrucciones 12.1 y 12.2 completadas** con decisiones `UIM-10`, `RN-02`, `D04`, `D07`, `D09` ratificadas, actualización controlada de dependencias Python (`0` vulnerabilidades OSV), soporte BFF HMAC método+ruta para `D15` web y aceptación física integral en **Moto Edge 60 Fusion** (Android 17, Expo Go SDK 58) + Microsoft Edge; pendiente únicamente despliegue en producción de `D15` (`RR-09`/`RR-10`) y SLA `RNF-08`.
 
-## 1. Resumen de auditoría de cumplimiento
+## 1. Conteos definitivos de la matriz (contrastada con Notion)
 
-- **Requerimientos funcionales (`RF-001`–`RF-059`, 59):** `52` aprobados, `7` parciales (`RF-002` por D15 prod, `RF-007` por UIM-10, `RF-020`/`RF-022` por D04, `RF-029` por RN-02, `RF-047` por captura física pendiente de momento `antes`, `RF-051` por D09 ciclos tras reapertura), `0` fallidos.
-- **Requerimientos no funcionales (`RNF-01`–`RNF-18`, 18):** `14` aprobados, `3` parciales (`RNF-05`, `RNF-08`, `RNF-12`), `1` pendiente (`RNF-10` disponibilidad 99 % no comprobable localmente).
-- **Restricciones y reglas (`RR-01`–`RR-10`, `RN-01`–`RN-02`, 12):** `10` aprobadas, `1` parcial (`RR-08` por D15), `1` pendiente (`RN-02`).
+- **Requerimientos funcionales (`RF-001`–`RF-059`, 59):** `58` aprobados, `1` parcial (`RF-002` por D15 prod), `0` fallidos.
+- **Requerimientos no funcionales (`RNF-01`–`RNF-18`, 18):** `16` aprobados, `1` parcial (`RNF-03` HTTPS/D15 prod), `1` pendiente (`RNF-08` disponibilidad 99 % no comprobable localmente), `0` fallidos.
+- **Restricciones y reglas (`RR-01`–`RR-10`, `RN-01`–`RN-02`, 12):** `10` aprobadas, `2` parciales (`RR-09`, `RR-10` por D15 prod), `0` fallidas.
 
-## 2. Seguridad y alternativas técnicas (D15 y cron externo)
+## 2. Decisiones ratificadas y cambios aplicados
 
-- **Controles verificados:** hash `scrypt`, sesión única en `sesiones_usuario` (revocación atómica de sesiones previas al iniciar sesión), `NO_STORE` en respuestas sensibles, RBAC por rol y propietario (`401`/`403`/`404`), validación binaria de imágenes (`JPEG`/`PNG`/`WEBP`) y almacenamiento privado `sgip-evidencias`, `HTTPSRedirectMiddleware` en producción, CORS explícito, auditoría atómica y bloqueos `FOR UPDATE` / `pg_try_advisory_xact_lock`.
-- **D15 (mecanismo de canal en producción):** `X-SGIP-Canal` declarado por el cliente no basta en producción. Se propone para ratificación:
-  1. **Web (`funcionario`/`administrador`):** validación de `Origin`/`Sec-Fetch-Site` + cookie `__Host-sgip_session` (`HttpOnly; Secure; SameSite=Lax`) + atestación firmada (HMAC/mTLS) inyectada por el proxy inverso/BFF del dominio web oficial (eliminando cabeceras falsificadas del cliente).
-  2. **Móvil (`cuadrilla`):** verificación mediante **Play Integrity API** (Android) / **App Attest** (iOS) o aserción firmada de compilación al emitir el token `movil`.
-- **Evaluador de vencimientos en producción (`app/jobs/evaluar_vencimientos.py`):** añadido trabajo CLI seguro ejecutable por cron/worker externo (`python -m app.jobs.evaluar_vencimientos`) sin exponer ningún endpoint HTTP sin autenticación.
-- **Rotación de credenciales antes de despliegue:** `SUPABASE_SECRET_KEY` y `GEMINI_API_KEY` usados durante pruebas locales en `.env` (fuera de Git) deben rotarse coordinadamente con el equipo antes del despliegue definitivo sin revocar claves compartidas unilateralmente.
+- **D15 (canal operativo):** implementado `_production_channel_verified` en `backend/app/controllers/sessions.py` para `web` (firma HMAC-SHA256 `X-SGIP-Canal-Firma`/`X-SGIP-Canal-Ts` ±60 s desde proxy BFF + `Origin` + cookie `__Host-sgip_session`); en `movil` permanece bloqueado (`403`) en `APP_ENV=production` hasta contar con compilación nativa y Play Integrity / App Attest ([d15-canal-operativo.md](../docs/d15-canal-operativo.md)).
+- **UIM-10:** administración excluida del alcance móvil MVP; se mantiene completa en Web (`RF-005`).
+- **RN-02:** comparación visual humana asistida en `Duplicados.tsx`; visión por computador / hashing aplazados.
+- **D04:** descripción `10–2000` caracteres sin foto, o `0–2000` caracteres con fotografía válida (`services/reportes.py`).
+- **D07:** topes de `tipos_evidencia` parametrizables entre `1` y `50 MB` para reportes ciudadanos (defecto `10 MB`) y tope explícito de `5 MiB` en evidencias de campo de cuadrillas (`services/ordenes.py`).
+- **D09:** única valoración por ciudadano y reporte (`validaciones_ciudadanas`); ciclos múltiples aplazados.
+- **Validaciones de imagen:** actualizado `web/src/Reportes.tsx` (`accept="image/jpeg,image/png,image/webp"`) alineado con móvil y backend.
 
-## 3. Auditoría de dependencias
+## 3. Dependencias actualizadas y auditoría posterior
 
+- **Python (`backend/requirements.txt` y `backend/.venv`):** actualizados `fastapi==0.165.0`, `starlette==1.10.0`, `python-multipart==0.0.34`, `pytest==9.2.0`. Re-ejecutado `pip check` (`No broken requirements found`) y consulta OSV (`api.osv.dev`) sobre los `30` paquetes instalados: **`VULNERABLE=0`**.
 - **Web (`npm audit`):** `0` vulnerabilidades.
-- **Móvil (`npm audit`):** `3` vulnerabilidades moderadas en `minimatch` (`7.0.0–11.0.7`) dentro de `@expo/fingerprint` (herramienta de compilación/CLI, no incluida en el bundle de ejecución Android/iOS). Se conserva Expo SDK 58 sin ejecutar `npm audit fix --force`.
-- **Backend (`pip check`):** `No broken requirements found`. La única advertencia en `pytest` (`starlette/testclient.py:37`, `anyio.abc.BlockingPortal`) proviene únicamente del cliente de pruebas `TestClient` y no afecta a producción.
+- **Móvil (`npm audit` y Expo SDK 58):** `3` moderadas en `minimatch` dentro de `@expo/fingerprint` (herramienta CLI/build, no incluida en runtime móvil; sin `npm audit fix --force`). Parches menores disponibles en Expo SDK 58 (`@expo/ui@~58.1.0`, `expo@~58.1.1`, `expo-location@~58.0.24`, `expo-router@~58.0.34`) documentados sin modificar lockfiles.
 
-## 4. Rendimiento reproducible (`RNF-09`)
+## 4. Verificaciones representativas externas y rendimiento
 
-Medido sobre PostgreSQL 16.16 desechable (`sgip_qa_perf_12`, 50 reportes, 30 órdenes, 30 actividades, 10 pausas) con `TestClient`:
-- **Simples (máx. 2000 ms):** `POST /sesiones` avg `197.9 ms`, `GET /sesiones/actual` avg `39.1 ms`, `GET /reportes/mios` avg `60.9 ms`, `GET /reportes` avg `51.9 ms`, `GET /ordenes/mias` avg `53.2 ms`, `GET /notificaciones` avg `40.3 ms`.
-- **Complejas (máx. 10000 ms):** `GET /indicadores` avg `67.9 ms`, `POST /indicadores/vencimientos/evaluar` avg `48.5 ms`, ráfaga concurrente 5x `GET /indicadores` total `214.7 ms`.
-- **Disponibilidad 99 % (`RNF-10`):** pendiente de medición continua en despliegue real.
+- **Supabase Storage (`sgip-evidencias`):** subida, descarga (`25` bytes) y eliminación verificada de objeto PNG ficticio (`cleaned=True`).
+- **Gemini API (`gemini-3.5-flash-lite`):** clasificación real de 1 reporte ficticio anonimizado (`Alumbrado Público`, `Media`).
+- **Rendimiento `RNF-09` (`sgip_qa_perf_12`, `N=20`):** simples `38.6–183.9 ms` avg (`max 279.5 ms`), complejas `51.9–63.7 ms` avg (`max 150.4 ms`, 5x conc. `197.7 ms`) y cron CLI `app.jobs.evaluar_vencimientos` (`exit 0`).
 
-## 5. Pruebas físicas pendientes para Instrucción 12.2
+## 5. Aceptación física integral 12.2 (Moto Edge 60 Fusion + Edge)
 
-- Aceptación física integral en **Moto Edge 60 Fusion** (Android 17, Expo Go SDK 58), incluyendo captura física del momento `antes` y recuperación tras fallo de red en campo.
+- **Entorno QA desechable (`sgip_qa_12_2`, PostgreSQL 16.16, TLS QA + USB `adb reverse`, cuentas ficticias):** verificado de extremo a extremo en los cuatro roles (`ciudadano`, `funcionario`, `cuadrilla`, `administrador`).
+- **Hallazgos corregidos durante la prueba física:**
+  - `mobile/src/app/reportes.tsx` + `mobile/src/services/api.ts` + `mobile/src/services/reportes.ts`: subida multipart nativa (`{ uri, name, type }` vía `XMLHttpRequest` compartido con `ordenes.ts`) y autocompletado de `ubicacion_texto` al usar GPS para habilitar reportes solo con fotografía en Android.
+  - `web/src/Ordenes.tsx`: alerta visible junto al botón de envío cuando faltan campos obligatorios al crear órdenes.
+  - `backend/app/controllers/sessions.py`: enlace de firma HMAC BFF web a método + ruta (`web:{ts}:{origin}:{method}:{path}`) verificado en `test_sessions.py`.
+- **Flujos validados físicamente:** reporte con descripción (`REP-2026-000001`), reporte solo con fotografía (`REP-2026-000002` en bucket privado `sgip-evidencias`), clasificación manual e IA (`gemini-3.5-flash-lite`), orden `ORD-000001`, evidencias `antes`/`durante`/`despues`, pausa/reanudación, fallo de red controlado en subida (`adb reverse --remove tcp:18000`) y reintento sin duplicados ni huérfanos, solicitud/respuesta de información, confirmación de resolución, cierre, notificación, valoración, reapertura aprobada, administración web (`Cuentas`, `Parametrizacion`), `UIW-11` (`?vista=indicadores`) y alerta de vencimiento con `app.jobs.evaluar_vencimientos` (`ORD-000002`).
+- **Limpieza:** eliminados los 4 objetos de prueba de `sgip-evidencias`, base temporal `sgip_qa_12_2`, túneles `adb reverse` y procesos QA; conservada `sgip_dev` con migraciones `001`–`011`.
