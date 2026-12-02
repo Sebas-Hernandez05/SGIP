@@ -1,0 +1,38 @@
+Base SHA 9704b42b8a2ddbbba9d2b09e9e3e3f8050cfb740, árbol local pendiente de aprobación
+postgres (PostgreSQL) 16.16 (Homebrew)
+Python 3.13.18
+Comando ['/Users/santiago/Documents/Codex/2026-11-29/act-a-como-agente-coordinador-principal-2/work/qa-prod/venv313/bin/python', '-B', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-v']
+Exit 0
+test_merge_commit_preserves_both_parents_and_approved_tree (test_entrega.EntregaTests.test_merge_commit_preserves_both_parents_and_approved_tree) ... ok
+test_merge_rejects_changed_parent_with_same_tree (test_entrega.EntregaTests.test_merge_rejects_changed_parent_with_same_tree) ... ok
+test_merge_rejects_changed_staged_content (test_entrega.EntregaTests.test_merge_rejects_changed_staged_content) ... ok
+test_normal_commit_keeps_previous_fingerprint_format (test_entrega.EntregaTests.test_normal_commit_keeps_previous_fingerprint_format) ... ok
+test_other_operations_still_block_acceptance (test_entrega.EntregaTests.test_other_operations_still_block_acceptance) ... ok
+test_unresolved_conflicts_cannot_be_accepted (test_entrega.EntregaTests.test_unresolved_conflicts_cannot_be_accepted) ... ok
+test_child_failure_stops_sibling_and_returns_failure (test_iniciar_render.RenderSupervisorTests.test_child_failure_stops_sibling_and_returns_failure) ... ok
+test_sigterm_stops_both_children (test_iniciar_render.RenderSupervisorTests.test_sigterm_stops_both_children) ... ok
+test_apply_migrations_idempotently_when_test_db_configured (test_migrar_bd.MigrarBdTests.test_apply_migrations_idempotently_when_test_db_configured) ... ok
+test_concurrent_runners_apply_each_version_once (test_migrar_bd.MigrarBdTests.test_concurrent_runners_apply_each_version_once) ... ok
+test_discovers_migrations_001_to_012_in_order (test_migrar_bd.MigrarBdTests.test_discovers_migrations_001_to_012_in_order) ... ok
+test_failed_sql_keeps_only_completed_versions (test_migrar_bd.MigrarBdTests.test_failed_sql_keeps_only_completed_versions) ... ok
+test_production_tls_validation (test_migrar_bd.MigrarBdTests.test_production_tls_validation) ... ok
+test_schema_rolls_back_if_tracking_write_fails (test_migrar_bd.MigrarBdTests.test_schema_rolls_back_if_tracking_write_fails) ... ok
+test_tls_rejects_keyword_dsn_and_insecure_environment (test_migrar_bd.MigrarBdTests.test_tls_rejects_keyword_dsn_and_insecure_environment) ... ok
+test_422_and_503_are_json_without_echoing_payload (test_qa_rf001_respuestas.QaResponsesTests.test_422_and_503_are_json_without_echoing_payload) ... POST recibido; simulacion=422; demora=0s; sin persistencia
+POST recibido; simulacion=503; demora=0s; sin persistencia
+ok
+test_cli_port_58010 (test_qa_rf001_respuestas.QaResponsesTests.test_cli_port_58010) ... ok
+test_cors_preflight_and_unknown_route (test_qa_rf001_respuestas.QaResponsesTests.test_cors_preflight_and_unknown_route) ... ok
+test_invalid_delay_is_rejected (test_qa_rf001_respuestas.QaResponsesTests.test_invalid_delay_is_rejected) ... ok
+test_mobile_service_real_fetch_422_503_and_15_second_timeout (test_qa_rf001_respuestas.QaResponsesTests.test_mobile_service_real_fetch_422_503_and_15_second_timeout) ... POST recibido; simulacion=422; demora=0s; sin persistencia
+Servicio móvil HTTP real status=422 delay=0: OK; 0.017s
+POST recibido; simulacion=503; demora=0s; sin persistencia
+Servicio móvil HTTP real status=503 delay=0: OK; 0.016s
+POST recibido; simulacion=503; demora=20s; sin persistencia
+Servicio móvil HTTP real status=503 delay=20: OK; 15.002s
+ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 20.951s
+
+OK

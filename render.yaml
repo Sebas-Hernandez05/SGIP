@@ -3,17 +3,26 @@ services:
     name: sgip-web-api
     runtime: python
     plan: free
+    branch: entrega/despliegue-web-api
+    autoDeployTrigger: 'off'
     buildCommand: |
       pip install -r backend/requirements.txt
       cd web && npm ci && npm run build
-    startCommand: |
-      sh -c "cd backend && uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips='*' & cd web && BACKEND_API_URL=http://127.0.0.1:8000 node server.mjs"
+    startCommand: python scripts/iniciar_render.py
     healthCheckPath: /api/v1/salud
     envVars:
       - key: APP_ENV
         value: production
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: PYTHON_VERSION
+        value: 3.13.18
       - key: DATABASE_URL
         sync: false
+      - key: PGSSLMODE
+        value: verify-full
+      - key: PGSSLROOTCERT
+        value: /etc/secrets/supabase-ca.crt
       - key: CORS_ORIGINS
         sync: false
       - key: ALLOWED_WEB_ORIGIN

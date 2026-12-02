@@ -84,7 +84,7 @@ Estados: **aprobado** (implementación + evidencia verificable), **parcial** (im
 | RNF-08 | Disponibilidad | Disponibilidad de la API al 99% (SLA) | Arquitectura desacoplada + CLI cron `app.jobs.evaluar_vencimientos` | **pendiente** | No comprobable mediante pruebas locales breves; requiere monitoreo en producción. |
 | RNF-09 | Rendimiento | <= 2 s operaciones sencillas; <= 10 s operaciones complejas | Benchmark `N=20`: simples `38.6–183.9 ms` avg (`max 279.5 ms`), complejas `51.9–63.7 ms` avg (`max 150.4 ms`, 5x conc. `197.7 ms`) | **aprobado** | — |
 | RNF-010 | Usabilidad | Claridad e identificación sencilla siguiendo WCAG | `skip-link`, ARIA, tablas textuales junto a gráficos, contraste y foco | **aprobado** | — |
-| RNF-011 | Compatibilidad | Compatibilidad móvil con dispositivos soportados (Expo SDK 58) | `expo export` Android e iOS exitosos; aceptación física integral en Moto Edge 60 Fusion (Android 17, Expo Go SDK 58) | **aprobado** | — |
+| RNF-011 | Compatibilidad | Compatibilidad móvil con dispositivos soportados (Expo SDK 58) | `expo export` Android y aceptación física integral en Moto Edge 60 Fusion (Android 17, Expo Go SDK 58); APK y canal nativo de producción pendientes en 13.2.1 | **aprobado** | — |
 | RNF-012 | Mantenibilidad | Organización modular del backend | Capas `controllers` / `services` / `repositories` / `schemas` / `jobs` | **aprobado** | — |
 | RNF-013 | Interoperabilidad | Comunicación clientes-backend mediante API común | `web/` y `mobile/` consumen exclusivamente REST `/api/v1/*` | **aprobado** | — |
 | RNF-014 | Calidad | Pruebas de integración entre web, móvil y API | `100` backend + `11` scripts + `16` móvil + Edge + Moto Edge 60 Fusion (12.2) + CI 3 trabajos | **aprobado** | — |

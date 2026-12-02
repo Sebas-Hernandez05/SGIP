@@ -11,7 +11,7 @@ reportadas por la ciudadanía.
 El sistema está compuesto por tres componentes principales:
 
 - Web: React + TypeScript + Vite
-- Mobile: React Native + Expo
+- Mobile: React Native + Expo, con entrega exclusiva para Android
 - Backend: Python + FastAPI
 - Base de datos: PostgreSQL / Supabase
 
@@ -44,6 +44,12 @@ El modelo lógico de 32 entidades y 65 relaciones es una referencia documental; 
 
 Ejecuta la API y sus pruebas con [Python y PostgreSQL nativo](backend/README.md).
 Después conecta [web](web/README.md) y [móvil](mobile/RF001.md) a la URL de la API.
+
+## Producción
+
+La [guía de despliegue](docs/despliegue-produccion.md) describe Render, Supabase,
+Gemini y el evaluador gratuito, junto con las pruebas de aceptación pendientes.
+La compilación nativa Android y D15 se integran desde la entrega correspondiente.
 
 ## Desarrollo coordinado
 

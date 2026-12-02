@@ -1,5 +1,12 @@
 name: Evaluar vencimientos programado
 
+permissions:
+  contents: read
+
+concurrency:
+  group: sgip-vencimientos-produccion
+  cancel-in-progress: false
+
 on:
   schedule:
     - cron: "*/5 * * * *"
@@ -9,7 +16,8 @@ jobs:
   evaluar-vencimientos:
     name: Ejecutar evaluador de vencimientos (CLI)
     runs-on: ubuntu-latest
-    if: ${{ vars.SGIP_PROD_CRON_ENABLED == 'true' }}
+    if: ${{ vars.SGIP_PROD_CRON_ENABLED == 'true' && (github.ref_name == github.event.repository.default_branch || (github.event_name == 'workflow_dispatch' && github.ref_name == 'entrega/despliegue-web-api')) }}
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,9 +25,31 @@ jobs:
           python-version: "3.13"
       - name: Instalar dependencias backend
         run: python -m pip install -r backend/requirements.txt
+      - name: Preparar certificado de la base de producción
+        env:
+          PROD_DATABASE_CA: ${{ secrets.PROD_DATABASE_CA }}
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: |
+          test -n "$PROD_DATABASE_URL" || { echo "Falta PROD_DATABASE_URL"; exit 1; }
+          test -n "$PROD_DATABASE_CA" || { echo "Falta PROD_DATABASE_CA"; exit 1; }
+          python - <<'PYTHON'
+          import os
+          from psycopg.conninfo import conninfo_to_dict
+          mode = conninfo_to_dict(os.environ["PROD_DATABASE_URL"]).get("sslmode", "verify-full")
+          if mode != "verify-full":
+              raise SystemExit("PROD_DATABASE_URL debe usar sslmode=verify-full.")
+          PYTHON
+          umask 077
+          printf '%s\n' "$PROD_DATABASE_CA" > "$RUNNER_TEMP/supabase-ca.crt"
+          openssl x509 -in "$RUNNER_TEMP/supabase-ca.crt" -noout -checkend 0
       - name: Ejecutar python -m app.jobs.evaluar_vencimientos
         working-directory: backend
         env:
           APP_ENV: production
           DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          PGSSLMODE: verify-full
+          PGSSLROOTCERT: ${{ runner.temp }}/supabase-ca.crt
         run: python -m app.jobs.evaluar_vencimientos
+      - name: Retirar certificado temporal
+        if: always()
+        run: rm -f "$RUNNER_TEMP/supabase-ca.crt"

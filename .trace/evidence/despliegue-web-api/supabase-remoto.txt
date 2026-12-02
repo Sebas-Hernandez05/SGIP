@@ -1,0 +1,39 @@
+02/12/2026 · Comprobaciones reales mediante el conector Supabase
+Proyecto SGIP vtzjaofdvbjmvcfjwyud, organización noffjxcrcsgaajiizyxh (free), us-west-2.
+PostgreSQL 17.12.0.002 ACTIVE_HEALTHY.
+Antes: public vacío, sin migraciones; bucket sgip-evidencias privado existente.
+
+Aplicación transaccional:
+- Proveedor apply_migration sgip_001_012_backend_privado: success true.
+- Versión proveedor 20261202215314.
+- SQL combinado SHA256 049c67df9d5fc2b9995089d0f124e57402088393fa9a7a384168f13e8845bc68.
+- El SQL contiene cuerpos 001–012 sin wrappers internos, tracking por versión,
+  permisos y RLS dentro de un único BEGIN/COMMIT, guard de esquema vacío y advisory lock.
+- Migraciones de negocio originales conservadas byte por byte.
+- Segunda migración sgip_funciones_search_path: success true (20261202215439).
+  Fija pg_catalog, public, pg_temp en las dos funciones de notificación.
+
+Verificación posterior mediante consulta JSON única:
+- esquema_migraciones enumera 001_ciudadanos a 012_evidencias_idempotencia, 12 versiones.
+- 35 tablas public con RLS habilitado; ninguna sin RLS.
+- 0 grants de tablas public para anon/authenticated/PUBLIC.
+- 0 ciudadanos y 0 reportes. Las migraciones conservan sus catálogos iniciales.
+- bucket sgip-evidencias public=false; 5 objetos anteriores conservados.
+- sgip_api y sgip_cron LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOBYPASSRLS.
+  Creados sin contraseña, pendiente aprovisionamiento privado por su titular.
+- SELECT como anon en ciudadanos: error 42501 esperado, permission denied.
+- SELECT como authenticated en reportes: error 42501 esperado, permission denied.
+- has_table_privilege(sgip_api,ciudadanos,SELECT)=true.
+- has_column_privilege(sgip_cron,ciudadanos,password_hash,SELECT)=false.
+- has_table_privilege(sgip_cron,ordenes_trabajo,UPDATE)=false.
+- sgip_cron puede INSERT mensaje en notificaciones y EXECUTE crear_notificacion_interna.
+- SET ROLE sgip_api/sgip_cron desde conector administrativo: 42501; no se ampliaron
+  permisos del conector para simular esos roles. Las ejecuciones con dichos roles
+  están verificadas en PostgreSQL nativo local según datos-permisos-local.txt.
+- Advisor final security/performance/health (severity warning): issues=[], complete.
+
+Límites de esta evidencia:
+El conector acredita DDL, estado y grants del servidor. No demuestra la conexión
+Render–PostgreSQL ni TLS verify-full de la aplicación. Aún faltan contraseña de
+roles, CA oficial del proyecto, carga/descarga Storage por API desplegada, claves
+privadas del backend, Gemini y ejecuciones reales de cron.

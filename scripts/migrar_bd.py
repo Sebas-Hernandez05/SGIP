@@ -7,9 +7,9 @@ import os
 import re
 import sys
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 
 MIGRATION_RE = re.compile(r"^(\d{3})_([a-z0-9_]+)\.up\.sql$")
 VALID_PROD_SSL = {"require", "verify-ca", "verify-full"}
@@ -33,14 +33,13 @@ def validate_tls_dsn(database_url: str, require_tls: bool) -> tuple[str, dict[st
         raise ValueError("DATABASE_URL es obligatorio.")
     kwargs: dict[str, str] = {}
     if require_tls:
-        ssl_vals = parse_qs(urlparse(database_url).query).get("sslmode", [])
-        if ssl_vals and ssl_vals[0] not in VALID_PROD_SSL:
+        ssl_mode = conninfo_to_dict(database_url).get("sslmode") or os.getenv("PGSSLMODE")
+        if ssl_mode and ssl_mode not in VALID_PROD_SSL:
             raise ValueError("En producción sslmode debe ser require, verify-ca o verify-full.")
         root_cert = os.getenv("PGSSLROOTCERT", "").strip()
         if root_cert:
             kwargs["sslrootcert"] = root_cert
-        if not ssl_vals:
-            kwargs["sslmode"] = "verify-full" if root_cert else "require"
+        kwargs["sslmode"] = ssl_mode or ("verify-full" if root_cert else "require")
     return database_url, kwargs
 
 
@@ -85,13 +84,15 @@ def apply_migrations(
                     conn.execute("INSERT INTO esquema_migraciones (version) VALUES (%s)", (version,))
                     applied_now.append(f"baseline:{version}")
                     continue
-                sql = path.read_text(encoding="utf-8")
-                try:
-                    conn.execute(sql)
-                except psycopg.Error:
-                    conn.execute("ROLLBACK")
-                    raise
-                conn.execute("INSERT INTO esquema_migraciones (version) VALUES (%s)", (version,))
+                sql = path.read_text(encoding="utf-8").strip()
+                # Keep the SQL files usable independently. The runner owns the
+                # transaction so the schema and version always commit together.
+                body = re.fullmatch(r"BEGIN;\s*(.*?)\s*COMMIT;", sql, flags=re.DOTALL | re.IGNORECASE)
+                if body is None:
+                    raise ValueError(f"La migración {path.name} debe comenzar con BEGIN y terminar con COMMIT.")
+                with conn.transaction():
+                    conn.execute(body.group(1))
+                    conn.execute("INSERT INTO esquema_migraciones (version) VALUES (%s)", (version,))
                 applied_now.append(version)
         finally:
             conn.execute("SELECT pg_advisory_unlock(%s)", (lock_id,))

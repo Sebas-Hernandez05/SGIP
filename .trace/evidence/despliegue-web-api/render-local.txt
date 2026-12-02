@@ -1,0 +1,53 @@
+SGIP despliegue web/API · evidencia local del 02/12/2026
+Base 9704b42b8a2ddbbba9d2b09e9e3e3f8050cfb740; rama entrega/despliegue-web-api.
+Alcance: supervisor, BFF/servidor y Blueprint. Esta evidencia no acredita Render en producción.
+
+Blueprint: YAML validado contra https://render.com/schema/render.yaml.json
+Descarga por HTTPS y Draft202012Validator.iter_errors(yaml.safe_load(render.yaml)): 0 errores, salida 0.
+SHA-256 del esquema: cd87c5fb74d74772a590c0c540acf9d5d80f541c676d945b876bed61e92a25dc
+Validadores temporales: jsonschema 4.26.0, PyYAML 6.0.4. Un servicio, plan free, runtime python.
+Validación estructural local. La validación autenticada de Render y el deploy siguen pendientes.
+
+Runtime: Python 3.13.18 y Node 24.22.3 fijados en render.yaml.
+Render admite PYTHON_VERSION completa desde 3.7.3 y NODE_VERSION explícita.
+Fuentes consultadas el 02/12/2026:
+https://render.com/docs/python-version.md
+https://render.com/docs/node-version.md
+https://www.python.org/downloads/release/python-31318/
+https://nodejs.org/en/blog/release/v24.22.3
+Python 3.13.18 alinea el patch usado por QA y contiene correcciones de seguridad frente a 3.13.17.
+
+Configuración PostgreSQL: PGSSLMODE=verify-full y PGSSLROOTCERT=/etc/secrets/supabase-ca.crt.
+El titular debe cargar el CA oficial como secret file. No se incluyó ningún certificado privado ni credencial.
+
+Comandos previos con salida 0, lockfile conservado:
+npm ci --no-audit --no-fund (28 paquetes)
+npm run lint --prefix web
+npm run build --prefix web (Vite 8.4.0, 45 módulos)
+Artefactos: index.html 0.50 kB, CSS 13.13 kB, JS 367.75 kB; build 230 ms.
+Build y lint se ejecutaron antes del ajuste exclusivo de variables TLS y pin Python del Blueprint.
+
+$ /opt/homebrew/bin/python3.13 -m unittest discover -s scripts/tests -p test_iniciar_render.py -v
+test_child_failure_stops_sibling_and_returns_failure (test_iniciar_render.RenderSupervisorTests.test_child_failure_stops_sibling_and_returns_failure) ... ok
+test_sigterm_stops_both_children (test_iniciar_render.RenderSupervisorTests.test_sigterm_stops_both_children) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.273s
+
+OK
+exit=0
+
+$ node --test web/tests/bff.test.mjs
+✔ BFF strips forged headers, signs method+path HMAC, and preserves __Host- cookie (24.391416ms)
+✔ Same-origin Render BFF streams >5 MiB payloads, binds query string in HMAC, and proxies binary responses (17.628458ms)
+✔ Render health probe reaches API without Origin and fails safely when API is down (3.093875ms)
+✔ Static server confines files to dist even when a sibling shares its prefix (3.78975ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 118.591916
+exit=0

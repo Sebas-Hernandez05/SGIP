@@ -1,0 +1,38 @@
+2026-12-02 · Base 9704b42 · entrega/despliegue-web-api
+Verificación local, sin conexión a producción.
+Comando: work/entorno/backend-venv/bin/python work/verificar_datos_prod.py
+PostgreSQL 16 nativo en clúster temporal loopback. Salida 0.
+PostgreSQL native: migrations 001–012 + repeatable Supabase RLS/grants PASS
+Cron role: real overdue insert+recipient, repeat idempotency PASS
+Denied anon/authenticated, cron password access and account update PASS
+API role: read, registration insert and security_invoker view PASS
+El clúster temporal fue detenido y retirado al terminar.
+Workflow YAML: /usr/bin/ruby -r yaml -e [...] .github/workflows/evaluar-vencimientos.yml
+Salida 0, 1 job.
+Producción y schedule GitHub pendientes de acceso, configuración de secretos,
+publicación aprobada e integración según el procedimiento del proyecto.
+
+Objetos verificados: 34 tablas de negocio + esquema_migraciones, 2 secuencias,
+coincidencias_duplicados_rn01 y las funciones crear_notificacion_interna y
+notificar_transicion_reporte. anon/authenticated/PUBLIC pierden los grants de
+los objetos SGIP. RLS queda habilitado; sgip_api recibe políticas y grants de
+operación exclusivamente por su conexión privada del backend. La vista utiliza
+security_invoker. Se cierran los defaults de tablas, secuencias y funciones del
+propietario que ejecuta el SQL.
+
+sgip_cron lee únicamente columnas requeridas en ciudadanos, reportes,
+ordenes_trabajo y notificaciones. Puede insertar columnas de notificaciones y
+notificacion_destinatarios y ejecutar la función invocadora. El SQL real del
+evaluador usa pg_try_advisory_xact_lock; no realiza FOR UPDATE. Carece de grants
+UPDATE/DELETE, lectura de password_hash o acceso a sesiones. La prueba creó una
+orden vencida ficticia, obtuvo 1 notificación y 1 destinatario en la primera
+evaluación y 0 nuevos en la segunda. Ninguna contraseña se incorporó al código,
+al log ni al SQL de aprovisionamiento.
+
+Verificación adicional después del advisor de producción: se fijó search_path
+(pg_catalog, public, pg_temp) en las dos funciones mediante ALTER FUNCTION en
+seguridad-supabase.sql. Se repitió el mismo comando nativo sobre otra base vacía,
+salida 0. Se añadió a la prueba una inserción de historial cambio_estado usando
+sgip_api; el trigger notificar_transicion_reporte creó su aviso único esperado.
+El evaluador con sgip_cron también creó su aviso y reejecutó sin duplicados.
+API role: read, registration insert, security_invoker view and transition trigger PASS

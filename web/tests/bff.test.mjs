@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 
 import { createBffHandler } from '../api/bff.mjs';
@@ -148,5 +151,62 @@ test('Same-origin Render BFF streams >5 MiB payloads, binds query string in HMAC
   } finally {
     server.close();
     upstream.close();
+  }
+});
+
+test('Render health probe reaches API without Origin and fails safely when API is down', async () => {
+  const upstream = http.createServer((req, res) => {
+    assert.equal(req.url, '/api/v1/salud');
+    assert.equal(req.headers['x-forwarded-proto'], 'https');
+    assert.equal(req.headers.cookie, undefined);
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ ok: true }));
+  });
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const server = createSameOriginServer({
+    BACKEND_API_URL: `http://127.0.0.1:${upstream.address().port}`,
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}/api/v1/salud`;
+  try {
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+    await new Promise((resolve) => upstream.close(resolve));
+    const unavailable = await fetch(url);
+    assert.equal(unavailable.status, 503);
+    assert.equal(unavailable.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await unavailable.json(), {
+      detail: 'El servicio no está disponible. Intenta más tarde.',
+    });
+  } finally {
+    server.close();
+    upstream.close();
+  }
+});
+
+test('Static server confines files to dist even when a sibling shares its prefix', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'sgip-static-'));
+  const dist = path.join(root, 'dist');
+  const sibling = path.join(root, 'dist-private');
+  await fs.mkdir(dist);
+  await fs.mkdir(sibling);
+  await fs.writeFile(path.join(dist, 'index.html'), 'SPA');
+  await fs.writeFile(path.join(sibling, 'secret.txt'), 'private fixture');
+  const server = createSameOriginServer({}, dist);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const body = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: server.address().port,
+        path: '/../dist-private/secret.txt' }, (response) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.on('end', () => resolve(Buffer.concat(chunks).toString()));
+      }).on('error', reject);
+    });
+    assert.equal(body, 'SPA');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await fs.rm(root, { recursive: true });
   }
 });

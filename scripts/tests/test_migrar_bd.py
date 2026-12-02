@@ -1,11 +1,18 @@
 """Tests for scripts/migrar_bd.py (001..012 discovery, TLS validation, idempotent run)."""
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
+from uuid import uuid4
 
 import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
@@ -28,7 +35,7 @@ class MigrarBdTests(unittest.TestCase):
         _, kwargs = validate_tls_dsn("postgresql://u:p@host:5432/db", require_tls=True)
         self.assertEqual(kwargs.get("sslmode"), "require")
         _, kwargs_vf = validate_tls_dsn("postgresql://u:p@host:5432/db?sslmode=verify-full", require_tls=True)
-        self.assertEqual(kwargs_vf, {})
+        self.assertEqual(kwargs_vf, {"sslmode": "verify-full"})
         os.environ["PGSSLROOTCERT"] = "/etc/ssl/supabase-ca.crt"
         try:
             _, kwargs_ca = validate_tls_dsn("postgresql://u:p@host:5432/db", require_tls=True)
@@ -36,6 +43,62 @@ class MigrarBdTests(unittest.TestCase):
             self.assertEqual(kwargs_ca["sslrootcert"], "/etc/ssl/supabase-ca.crt")
         finally:
             os.environ.pop("PGSSLROOTCERT", None)
+
+    def test_tls_rejects_keyword_dsn_and_insecure_environment(self):
+        with self.assertRaises(ValueError):
+            validate_tls_dsn("host=remote dbname=sgip sslmode=disable", require_tls=True)
+        with patch.dict(os.environ, {"PGSSLMODE": "disable"}):
+            with self.assertRaises(ValueError):
+                validate_tls_dsn("postgresql://remote/sgip", require_tls=True)
+
+    @contextmanager
+    def isolated_migrations(self, statements):
+        db_url = os.getenv("TEST_DATABASE_URL")
+        if not db_url:
+            self.skipTest("TEST_DATABASE_URL not configured")
+        namespace = "qa_migrar_" + uuid4().hex
+        with psycopg.connect(db_url, autocommit=True) as conn:
+            conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(namespace)))
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                path = Path(directory)
+                for name, statement in statements.items():
+                    (path / name).write_text(statement, encoding="utf-8")
+                yield make_conninfo(db_url, options=f"-csearch_path={namespace}"), path
+        finally:
+            with psycopg.connect(db_url, autocommit=True) as conn:
+                conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(namespace)))
+
+    def test_schema_rolls_back_if_tracking_write_fails(self):
+        # A crash/failure between DDL and version recording must leave neither committed.
+        with self.isolated_migrations({"001_probe.up.sql": "BEGIN; CREATE TABLE probe (id int); COMMIT;"}) as (url, path):
+            with psycopg.connect(url, autocommit=True) as conn:
+                conn.execute("CREATE TABLE esquema_migraciones (version TEXT PRIMARY KEY CHECK (version <> '001_probe'), aplicada_en TIMESTAMPTZ DEFAULT now())")
+            with self.assertRaises(psycopg.errors.CheckViolation):
+                apply_migrations(url, path)
+            with psycopg.connect(url) as conn:
+                self.assertIsNone(conn.execute("SELECT to_regclass('probe')").fetchone()[0])
+                self.assertEqual(conn.execute("SELECT count(*) FROM esquema_migraciones").fetchone()[0], 0)
+
+    def test_failed_sql_keeps_only_completed_versions(self):
+        statements = {
+            "001_probe.up.sql": "BEGIN; CREATE TABLE probe (id int); COMMIT;",
+            "002_failure.up.sql": "BEGIN; CREATE TABLE partial (id int); SELECT 1/0; COMMIT;",
+        }
+        with self.isolated_migrations(statements) as (url, path):
+            with self.assertRaises(psycopg.errors.DivisionByZero):
+                apply_migrations(url, path)
+            with psycopg.connect(url) as conn:
+                self.assertEqual(conn.execute("SELECT version FROM esquema_migraciones").fetchall(), [("001_probe",)])
+                self.assertIsNone(conn.execute("SELECT to_regclass('partial')").fetchone()[0])
+            (path / "002_failure.up.sql").write_text("BEGIN; CREATE TABLE partial (id int); COMMIT;", encoding="utf-8")
+            self.assertEqual(apply_migrations(url, path), ["002_failure"])
+
+    def test_concurrent_runners_apply_each_version_once(self):
+        with self.isolated_migrations({"001_probe.up.sql": "BEGIN; CREATE TABLE probe (id int); COMMIT;"}) as (url, path):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(lambda _: apply_migrations(url, path), range(2)))
+            self.assertEqual(sorted(results, key=len), [[], ["001_probe"]])
 
     def test_apply_migrations_idempotently_when_test_db_configured(self):
         db_url = os.getenv("TEST_DATABASE_URL")

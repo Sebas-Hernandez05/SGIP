@@ -56,37 +56,62 @@ export function createSameOriginServer(env = process.env, distDir = DIST_DIR) {
   const backendBase = String(env.BACKEND_API_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 
   return http.createServer(async (req, res) => {
-    const reqUrl = String(req.url || '/');
-    const pathname = reqUrl.split('?')[0];
-    if (pathname.startsWith('/api/v1')) {
-      const canal = String(req.headers['x-sgip-canal'] || '').toLowerCase();
-      if (canal === 'movil') {
-        await forwardMobileRequest(req, res, backendBase);
+    try {
+      const reqUrl = String(req.url || '/');
+      const pathname = reqUrl.split('?')[0];
+      if (pathname === '/api/v1/salud' && req.method === 'GET') {
+        const upstream = await fetch(`${backendBase}/api/v1/salud`, {
+          headers: { 'X-Forwarded-Proto': 'https' },
+          signal: AbortSignal.timeout(3000),
+          redirect: 'manual',
+        });
+        res.statusCode = upstream.status;
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(Buffer.from(await upstream.arrayBuffer()));
         return;
       }
-      await bff(req, res);
-      return;
-    }
-
-    const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
-    const resolved = path.resolve(distDir, rel);
-    const target = resolved.startsWith(path.resolve(distDir)) ? resolved : path.join(distDir, 'index.html');
-    try {
-      const data = await fs.readFile(target);
-      const ext = path.extname(target).toLowerCase();
-      res.statusCode = 200;
-      res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
-      res.end(data);
-    } catch {
-      try {
-        const html = await fs.readFile(path.join(distDir, 'index.html'));
-        res.statusCode = 200;
-        res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.end(html);
-      } catch {
-        res.statusCode = 404;
-        res.end('Not found');
+      if (pathname.startsWith('/api/v1')) {
+        const canal = String(req.headers['x-sgip-canal'] || '').toLowerCase();
+        if (canal === 'movil') {
+          await forwardMobileRequest(req, res, backendBase);
+          return;
+        }
+        await bff(req, res);
+        return;
       }
+
+      const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+      const resolved = path.resolve(distDir, rel);
+      const relative = path.relative(path.resolve(distDir), resolved);
+      const target = relative.startsWith('..') || path.isAbsolute(relative)
+        ? path.join(distDir, 'index.html') : resolved;
+      try {
+        const data = await fs.readFile(target);
+        const ext = path.extname(target).toLowerCase();
+        res.statusCode = 200;
+        res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+        res.end(data);
+      } catch {
+        try {
+          const html = await fs.readFile(path.join(distDir, 'index.html'));
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.end(html);
+        } catch {
+          res.statusCode = 404;
+          res.end('Not found');
+        }
+      }
+    } catch {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      res.statusCode = 503;
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify({ detail: 'El servicio no está disponible. Intenta más tarde.' }));
     }
   });
 }
