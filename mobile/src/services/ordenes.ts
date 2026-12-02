@@ -90,7 +90,8 @@ async function fetchOrderJson<T>(path: string, auth: MobileReportAuth, init: Req
   const isMultipart = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const timer = setTimeout(() => controller.abort(), isMultipart ? 45000 : 15000);
   try {
-    const headers: Record<string, string> = { ...authHeaders(auth) };
+    const extraHeaders = (init.headers as Record<string, string> | undefined) ?? {};
+    const headers: Record<string, string> = { ...authHeaders(auth), ...extraHeaders };
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
     const targetUrl = apiUrl(`/api/v1/ordenes${path}`, 'ordenes');
 
@@ -172,14 +173,32 @@ export function finishSquadActivity(auth: MobileReportAuth, ordenId: string, act
   });
 }
 
+/** Generates a UUID v4 idempotency key for a single logical upload operation. */
+export function generateIdempotencyKey(): string {
+  const c = globalThis.crypto as { randomUUID?: () => string; getRandomValues?: (a: Uint8Array) => Uint8Array } | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (c?.getRandomValues) {
+    c.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export function uploadSquadActivityEvidence(
   auth: MobileReportAuth,
   ordenId: string,
   actividadId: string,
   form: FormData,
+  idempotencyKey = generateIdempotencyKey(),
 ) {
   return fetchOrderJson<MobileOrderEvidence>(`/mias/${ordenId}/actividades/${actividadId}/evidencias`, auth, {
     method: 'POST',
     body: form,
+    headers: { 'Idempotency-Key': idempotencyKey },
   });
 }

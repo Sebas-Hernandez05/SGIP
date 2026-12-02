@@ -659,6 +659,21 @@ class OrdenesRepository:
                 {"reporte_conservado": True},
             )
 
+    def find_activity_evidence_by_idempotency(
+        self, cursor, actividad_id: UUID, actor_id: UUID, idempotency_key: UUID
+    ) -> dict | None:
+        return cursor.execute(
+            """
+            SELECT id, actividad_id, momento, nombre_archivo, mime_type, tamano_bytes,
+                   creado_en, idempotencia_hash
+            FROM evidencias
+            WHERE actividad_id = %s
+              AND subido_por = %s
+              AND idempotencia_clave = %s
+            """,
+            (actividad_id, actor_id, idempotency_key),
+        ).fetchone()
+
     def add_activity_evidence(
         self,
         cursor,
@@ -673,9 +688,10 @@ class OrdenesRepository:
             """
             INSERT INTO evidencias (
                 id, reporte_id, actividad_id, momento, tipo_evidencia_id, subido_por,
-                bucket, object_path, nombre_archivo, mime_type, tamano_bytes
+                bucket, object_path, nombre_archivo, mime_type, tamano_bytes,
+                idempotencia_clave, idempotencia_hash
             )
-            VALUES (gen_random_uuid(), NULL, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            VALUES (gen_random_uuid(), NULL, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id, actividad_id, momento, nombre_archivo, mime_type, tamano_bytes, creado_en
             """,
             (
@@ -688,6 +704,8 @@ class OrdenesRepository:
                 evidence_data["nombre_archivo"],
                 evidence_data["mime_type"],
                 evidence_data["tamano_bytes"],
+                evidence_data.get("idempotencia_clave"),
+                evidence_data.get("idempotencia_hash"),
             ),
         ).fetchone()
         self._add_history(

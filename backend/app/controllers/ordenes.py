@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Request, Response, UploadFile, status
 
 from app.controllers.sessions import (
     CHANNEL_DENIED, NO_STORE, UNAUTHORIZED, UNAVAILABLE, SessionAccess,
@@ -160,11 +160,12 @@ async def upload_activity_evidence(
     service: Annotated[OrdenesService, Depends(get_ordenes_service)],
     momento: Annotated[str, Form()],
     foto: Annotated[UploadFile, File()],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ):
     photo_bytes = await foto.read()
     with order_response(response):
         return service.upload_activity_evidence(
-            orden_id, actividad_id, momento, photo_bytes, foto.filename, foto.content_type
+            orden_id, actividad_id, momento, photo_bytes, foto.filename, foto.content_type, idempotency_key
         )
 
 

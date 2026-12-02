@@ -48,7 +48,7 @@ app.add_middleware(
     allow_origins=cors_origins(),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type", "Authorization", "X-SGIP-Canal"],
+    allow_headers=["Content-Type", "Authorization", "X-SGIP-Canal", "Idempotency-Key"],
 )
 if os.getenv("APP_ENV") == "production":
     app.add_middleware(HTTPSRedirectMiddleware)
