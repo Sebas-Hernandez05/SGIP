@@ -91,6 +91,7 @@ class OrdenesRepository:
                    r.ubicacion_texto, r.descripcion, r.estado_codigo
             FROM reportes r
             WHERE r.id = %s
+            FOR UPDATE OF r
             """,
             (reporte_id,),
         ).fetchone()

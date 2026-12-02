@@ -296,7 +296,7 @@ class IARepository:
                 actor_id,
                 operacion,
                 estado_reporte,
-                "clasificado" if decision in ("ACEPTADA", "MODIFICADA") else estado_reporte,
+                estado_reporte,
                 json.dumps(detalle),
             ),
         )

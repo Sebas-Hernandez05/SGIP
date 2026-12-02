@@ -1,28 +1,34 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { Link, useFocusEffect } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
+import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import {
-  ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ReaperturasReporte } from '@/components/reaperturas-reporte';
+import { SeguimientoReporte } from '@/components/seguimiento-reporte';
+import { resolveMobileReportAuth } from '@/services/report-session';
 
 import {
   addMobileReportComment, authHeaders, createMobileReport, evidenceImageUrl, getMobileReportDetail,
   listMyMobileReports, type MobileReportAuth, type MobileReportDetail, type MobileReportSummary,
 } from '@/services/reportes';
 
-const tokenKey = 'sgip.session';
-const keyOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
-
-async function resolveAuth(): Promise<MobileReportAuth | null> {
-  if (Platform.OS === 'web') return { canal: 'web' };
-  const token = await SecureStore.getItemAsync(tokenKey, keyOptions);
-  return token ? { canal: 'movil', token } : null;
-}
+const historyLabels: Partial<Record<string, string>> = {
+  reapertura_solicitada: 'Reapertura solicitada',
+  reapertura_aprobada: 'Reapertura aprobada',
+  reapertura_rechazada: 'Reapertura rechazada',
+  informacion_solicitada: 'Información solicitada',
+  informacion_respondida: 'Respuesta de seguimiento registrada',
+  resolucion_confirmada: 'Resolución confirmada',
+  reporte_cerrado: 'Reporte cerrado',
+  validacion_ciudadana: 'Valoración ciudadana registrada',
+};
 
 export default function MobileReportsScreen() {
+  const { reporteId } = useLocalSearchParams<{ reporteId?: string }>();
   const [items, setItems] = useState<MobileReportSummary[]>([]);
   const [detail, setDetail] = useState<MobileReportDetail | null>(null);
   const [sessionAuth, setSessionAuth] = useState<MobileReportAuth | null>(null);
@@ -38,11 +44,17 @@ export default function MobileReportsScreen() {
   const [photo, setPhoto] = useState<{ uri: string; name: string; type: string } | null>(null);
   const [commentText, setCommentText] = useState('');
 
+  const refreshDetail = useCallback(async (auth: MobileReportAuth, id: string) => {
+    const updated = await getMobileReportDetail(auth, id);
+    setDetail((current) => current?.id === id ? updated : current);
+    setItems((current) => current.map((item) => item.id === id ? updated : item));
+  }, []);
+
   const loadReports = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const auth = await resolveAuth();
+      const auth = await resolveMobileReportAuth();
       setSessionAuth(auth);
       if (!auth) {
         setError('Inicia sesión como ciudadano para consultar o registrar reportes.');
@@ -51,12 +63,16 @@ export default function MobileReportsScreen() {
       }
       const res = await listMyMobileReports(auth);
       setItems(res.items);
+      if (reporteId) {
+        setCreating(false);
+        setDetail(await getMobileReportDetail(auth, reporteId));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No pudimos cargar tus reportes.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [reporteId]);
 
   useFocusEffect(useCallback(() => {
     void loadReports();
@@ -116,7 +132,7 @@ export default function MobileReportsScreen() {
     setError('');
     setNotice('');
     try {
-      const auth = await resolveAuth();
+      const auth = await resolveMobileReportAuth();
       setSessionAuth(auth);
       if (!auth) {
         setError('Sesión no disponible.');
@@ -156,7 +172,7 @@ export default function MobileReportsScreen() {
     setBusy(true);
     setError('');
     try {
-      const auth = await resolveAuth();
+      const auth = await resolveMobileReportAuth();
       if (!auth) return;
       setDetail(await getMobileReportDetail(auth, id));
     } catch (err) {
@@ -171,7 +187,7 @@ export default function MobileReportsScreen() {
     setBusy(true);
     setError('');
     try {
-      const auth = await resolveAuth();
+      const auth = await resolveMobileReportAuth();
       if (!auth) return;
       await addMobileReportComment(auth, detail.id, commentText.trim());
       setCommentText('');
@@ -190,6 +206,9 @@ export default function MobileReportsScreen() {
           <View style={styles.logo}><Text style={styles.logoText}>↗</Text></View>
           <Text style={styles.brand}>SGIP</Text>
         </View>
+        <Link href="/notificaciones" asChild>
+          <Pressable accessibilityRole="link"><Text style={styles.headerLink}>Notificaciones</Text></Pressable>
+        </Link>
         <Link href="/ingresar" asChild>
           <Pressable><Text style={styles.headerLink}>Mi sesión</Text></Pressable>
         </Link>
@@ -282,9 +301,12 @@ export default function MobileReportsScreen() {
               </View>
             ))}
 
+            {sessionAuth && <SeguimientoReporte key={detail.id} auth={sessionAuth} reporteId={detail.id}
+              onSaved={() => refreshDetail(sessionAuth, detail.id)} />}
+            {sessionAuth && <ReaperturasReporte key={`reapertura-${detail.id}`} auth={sessionAuth} reporteId={detail.id} />}
             <Text style={[styles.bold, { marginTop: 12 }]}>Historial ({detail.historial.length})</Text>
             {detail.historial.map((h) => (
-              <Text key={h.id} style={styles.muted}>• {h.operacion} ({h.actor_nombre})</Text>
+              <Text key={h.id} style={styles.muted}>• {historyLabels[h.operacion] ?? h.operacion} ({h.actor_nombre})</Text>
             ))}
 
             <Text style={[styles.bold, { marginTop: 12 }]}>Comentarios ({detail.comentarios.length})</Text>

@@ -65,6 +65,53 @@ export type ReportCatalogs = {
   estados: { id: string; codigo: string; nombre: string }[]
 }
 
+export type ReopeningDecision = 'APROBADA' | 'RECHAZADA'
+
+export type ReopeningRequest = {
+  id: string
+  reporte_id: string
+  estado: 'PENDIENTE' | ReopeningDecision
+  motivo: string
+  solicitada_en: string
+  motivo_decision: string | null
+  decidida_en: string | null
+}
+
+export type ReopeningList = {
+  items: ReopeningRequest[]
+  puede_solicitar: boolean
+  puede_decidir: boolean
+}
+
+export type InformationRequest = {
+  id: string
+  texto: string
+  solicitada_en: string
+  respuesta: string | null
+  respondida_en: string | null
+}
+
+export type CitizenValidation = {
+  id: string
+  satisfactoria: boolean
+  comentario: string | null
+  creada_en: string
+}
+
+export type ReportFollowup = {
+  solicitudes_informacion: InformationRequest[]
+  validacion: CitizenValidation | null
+  puede_solicitar_informacion: boolean
+  puede_confirmar_resolucion: boolean
+  puede_cerrar: boolean
+  puede_valorar: boolean
+  ordenes_pendientes: number
+}
+
+export function isReportProtected(state: string) {
+  return state === 'resuelto' || state === 'cerrado'
+}
+
 export class ReportRequestError extends Error {
   status: number
   constructor(status: number, message = 'request') {
@@ -85,7 +132,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...init,
       credentials: 'include',
       headers: { ...headers, ...(init.headers as Record<string, string> | undefined) },
-      signal: controller.signal,
+      signal: init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal,
     })
     if (!res.ok) throw new ReportRequestError(res.status)
     return (await res.json()) as T
@@ -106,8 +153,50 @@ export function listReportCatalogs() {
   return request<ReportCatalogs>('/catalogos')
 }
 
-export function getReportDetail(id: string) {
-  return request<ReportDetail>(`/${id}`)
+export function getReportDetail(id: string, signal?: AbortSignal) {
+  return request<ReportDetail>(`/${encodeURIComponent(id)}`, { signal })
+}
+
+export function listReopenings(reportId: string, signal?: AbortSignal) {
+  return request<ReopeningList>(`/${encodeURIComponent(reportId)}/reaperturas`, { signal })
+}
+
+export function requestReopening(reportId: string, motivo: string) {
+  return request<ReopeningRequest>(`/${encodeURIComponent(reportId)}/reaperturas`, {
+    method: 'POST', body: JSON.stringify({ motivo }),
+  })
+}
+
+export function decideReopening(reportId: string, id: string, decision: ReopeningDecision, motivo: string) {
+  return request<ReopeningRequest>(`/${encodeURIComponent(reportId)}/reaperturas/${encodeURIComponent(id)}`, {
+    method: 'PATCH', body: JSON.stringify({ decision, motivo }),
+  })
+}
+
+export function getReportFollowup(reportId: string, signal?: AbortSignal) {
+  return request<ReportFollowup>(`/${encodeURIComponent(reportId)}/seguimiento`, { signal })
+}
+
+function postFollowup<T>(reportId: string, path: string, body: object) {
+  return request<T>(`/${encodeURIComponent(reportId)}/seguimiento/${path}`, {
+    method: 'POST', body: JSON.stringify(body),
+  })
+}
+
+export function sendInformationRequest(reportId: string, id: string, texto: string) {
+  return postFollowup<InformationRequest>(reportId, 'solicitudes-informacion', { id, texto })
+}
+
+export function answerInformationRequest(reportId: string, id: string, texto: string) {
+  return postFollowup<InformationRequest>(reportId, `solicitudes-informacion/${encodeURIComponent(id)}/respuesta`, { texto })
+}
+
+export function confirmReportAttention(reportId: string, action: 'resolver' | 'cerrar') {
+  return postFollowup<{ estado_codigo: string }>(reportId, action, { verificada: true })
+}
+
+export function validateReportAttention(reportId: string, satisfactoria: boolean, comentario: string | null) {
+  return postFollowup<CitizenValidation>(reportId, 'validacion', { satisfactoria, comentario })
 }
 
 export function createReport(form: FormData) {

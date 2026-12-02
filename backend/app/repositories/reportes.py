@@ -18,7 +18,7 @@ class ReportRuleError(Exception):
 
 
 class ReportesRepository:
-    def _add_history(
+    def add_history(
         self, cursor, report_id: UUID, actor_id: UUID, operation: str,
         prev_state: str | None, new_state: str | None, detail: dict | None = None,
     ):
@@ -29,13 +29,23 @@ class ReportesRepository:
             (uuid4(), report_id, actor_id, operation, prev_state, new_state, json.dumps(detail or {})),
         )
 
+    def lock_report(self, cursor, reporte_id: UUID, *, write: bool) -> dict:
+        lock = "FOR UPDATE" if write else "FOR SHARE"
+        report = cursor.execute(
+            "SELECT ciudadano_id, codigo, estado_codigo FROM reportes WHERE id = %s " + lock,
+            (reporte_id,),
+        ).fetchone()
+        if report is None:
+            raise ReportNotFound
+        return report
+
     def add_duplicate_history(
         self, cursor, report_id: UUID, original_id: UUID, actor_id: UUID, candidate_id: UUID,
         decision: str, justification: str,
     ) -> None:
         operation = f"duplicidad_{decision}"
         for current_id, related_id in ((report_id, original_id), (original_id, report_id)):
-            self._add_history(
+            self.add_history(
                 cursor, current_id, actor_id, operation, None, None,
                 {
                     "deteccion_id": str(candidate_id),
@@ -76,7 +86,7 @@ class ReportesRepository:
                VALUES (%s, %s, %s, %s, %s, %s, %s)""",
             (report_id, codigo, actor_id, ubicacion_texto, latitud, longitud, descripcion),
         )
-        self._add_history(
+        self.add_history(
             cursor, report_id, actor_id, "registro", None, "recibido",
             {"con_fotografia": bool(evidence), "ubicacion": ubicacion_texto},
         )
@@ -92,7 +102,7 @@ class ReportesRepository:
                     evidence["mime_type"], evidence["tamano_bytes"],
                 ),
             )
-            self._add_history(
+            self.add_history(
                 cursor, report_id, actor_id, "evidencia", "recibido", "recibido",
                 {"evidencia_id": str(ev_id), "nombre": evidence["nombre_archivo"]},
             )
@@ -182,7 +192,7 @@ class ReportesRepository:
         actor = cursor.execute("SELECT nombre, rol FROM ciudadanos WHERE id = %s", (actor_id,)).fetchone()
         row["autor_nombre"] = actor["nombre"]
         row["autor_rol"] = actor["rol"]
-        self._add_history(
+        self.add_history(
             cursor, report_id, actor_id, "comentario",
             current["estado_codigo"], current["estado_codigo"], {"comentario_id": str(cid)},
         )
@@ -209,6 +219,11 @@ class ReportesRepository:
         if not current:
             raise ReportNotFound
 
+        previous_state = current["estado_codigo"]
+        next_state = estado_codigo or ("clasificado" if previous_state == "recibido" else previous_state)
+        if next_state != previous_state and {"resuelto", "cerrado"}.intersection((previous_state, next_state)):
+            raise ReportRuleError("La clasificación no permite resolver, cerrar ni reabrir un reporte.")
+
         cat = cursor.execute("SELECT id, nombre, activo FROM categorias WHERE id = %s", (categoria_id,)).fetchone()
         if not cat:
             raise ReportNotFound
@@ -231,7 +246,6 @@ class ReportesRepository:
             if not zona["activo"]:
                 raise ReportRuleError("La zona seleccionada está inactiva.")
 
-        next_state = estado_codigo or ("clasificado" if current["estado_codigo"] == "recibido" else current["estado_codigo"])
         cursor.execute(
             """UPDATE reportes
                SET categoria_id = %s, prioridad_id = %s, zona_id = %s, estado_codigo = %s,
@@ -239,9 +253,9 @@ class ReportesRepository:
                WHERE id = %s""",
             (categoria_id, prio_id, z_id, next_state, actor_id, report_id),
         )
-        self._add_history(
+        self.add_history(
             cursor, report_id, actor_id, "clasificacion",
-            current["estado_codigo"], next_state,
+            previous_state, next_state,
             {"categoria": cat["nombre"], **({"nota": nota} if nota else {})},
         )
         return self.get_detail(cursor, report_id)

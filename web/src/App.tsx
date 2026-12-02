@@ -5,6 +5,7 @@ import Accounts from './Accounts'
 import ClasificacionIA from './ClasificacionIA'
 import Duplicados from './Duplicados'
 import Login from './Login'
+import Notificaciones from './Notificaciones'
 import Ordenes from './Ordenes'
 import Parametrizacion from './Parametrizacion'
 import Reportes from './Reportes'
@@ -93,6 +94,7 @@ function App() {
   const labels: Record<keyof Fields, string> = { nombre: 'Nombre completo', correo: 'Correo electrónico', contrasena: 'Contraseña', confirmacion: 'Confirma tu contraseña' }
   if (view === 'cuentas') return <Accounts />
   if (view === 'parametrizacion') return <Parametrizacion />
+  if (view === 'notificaciones') return <Notificaciones />
   if (view === 'reportes') return <Reportes mode="ciudadano" />
   if (view === 'gestion-reportes') return <Reportes mode="funcionario" />
   if (view === 'ia') return <ClasificacionIA />

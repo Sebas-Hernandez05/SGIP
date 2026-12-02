@@ -18,6 +18,7 @@ psql -X -v ON_ERROR_STOP=1 -f backend/migrations/006_duplicados.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/007_clasificacion_ia.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/008_ordenes_trabajo.up.sql
 psql -X -v ON_ERROR_STOP=1 -f backend/migrations/009_operacion_cuadrillas.up.sql
+psql -X -v ON_ERROR_STOP=1 -f backend/migrations/010_seguimiento_comunicaciones.up.sql
 ```
 
 En una base con `001` aplicada, ejecuta las migraciones pendientes en orden
@@ -42,6 +43,17 @@ Aplica `006_duplicados.down.sql` antes de revertir `005`. La reversión retira
 los candidatos pendientes y se detiene si existen decisiones o su historial.
 La reaplicación vuelve a detectar coincidencias vigentes. Para revertir tras
 una decisión, utiliza un respaldo validado y un plan de recuperación aprobado.
+
+`010` crea el buzón interno con destinatarios individuales y publica las
+transiciones nuevas dentro de la transacción que registra el historial. El
+cierre explícito genera un único aviso de cierre. Se conserva el historial
+anterior sin avisos retroactivos. Añade solicitudes de información y sus
+respuestas, una valoración por ciudadano propietario y reporte, y el registro
+de solicitudes y decisiones de reapertura con una pendiente por reporte.
+Aplica `010_seguimiento_comunicaciones.down.sql` antes de revertir `009`.
+Si existen avisos, datos de seguimiento o sus eventos, la reversión se detiene
+y los preserva. Para volver a una versión anterior en ese caso, usa un plan de
+recuperación aprobado.
 
 La reversión `002_sesiones_usuario.down.sql` elimina las sesiones y restaura
 la restricción de roles de `001`. Si existen cuentas con roles distintos de
