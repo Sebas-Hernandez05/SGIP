@@ -244,6 +244,7 @@ export default function Reportes({ mode }: { mode: Mode }) {
               <a className="accounts-profile" href="?vista=ia">Clasificación IA</a>
               <a className="accounts-profile" href="?vista=duplicados">Posibles duplicados</a>
               <a className="accounts-profile" href="?vista=ordenes">Órdenes de trabajo</a>
+              <a className="accounts-profile" href="?vista=indicadores">Indicadores</a>
             </>
           )}
           <a className="accounts-profile" href="?vista=notificaciones">Notificaciones</a>

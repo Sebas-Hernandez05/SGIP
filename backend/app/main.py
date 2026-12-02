@@ -1,4 +1,6 @@
 """Central API used by the SGIP web and mobile clients."""
+import asyncio
+from contextlib import asynccontextmanager, suppress
 import os
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -9,6 +11,7 @@ from app.controllers.accounts import router as accounts_router
 from app.controllers.citizens import router as citizens_router
 from app.controllers.duplicados import router as duplicados_router
 from app.controllers.ia import router as ia_router
+from app.controllers.indicadores import router as indicadores_router
 from app.controllers.notificaciones import router as notificaciones_router
 from app.controllers.ordenes import router as ordenes_router
 from app.controllers.parametrizacion import router as parametrizacion_router
@@ -17,8 +20,29 @@ from app.controllers.reportes import router as reportes_router
 from app.controllers.seguimiento import router as seguimiento_router
 from app.controllers.sessions import router as sessions_router
 from app.core.config import cors_origins
+from app.services.indicadores import evaluation_interval_seconds, run_scheduled_overdue_evaluation
 
-app = FastAPI(title="SGIP API", version="0.1.0")
+
+async def _overdue_scheduler_loop(interval_seconds: int) -> None:
+    while True:
+        await asyncio.to_thread(run_scheduled_overdue_evaluation)
+        await asyncio.sleep(interval_seconds)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    interval = 0 if os.getenv("PYTEST_CURRENT_TEST") else evaluation_interval_seconds()
+    task = asyncio.create_task(_overdue_scheduler_loop(interval)) if interval > 0 else None
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+
+app = FastAPI(title="SGIP API", version="0.1.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
@@ -48,3 +72,4 @@ app.include_router(ordenes_router)
 app.include_router(notificaciones_router)
 app.include_router(reaperturas_router)
 app.include_router(seguimiento_router)
+app.include_router(indicadores_router)

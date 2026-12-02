@@ -4,6 +4,7 @@ import { apiUrl } from './api'
 import Accounts from './Accounts'
 import ClasificacionIA from './ClasificacionIA'
 import Duplicados from './Duplicados'
+import Indicadores from './Indicadores'
 import Login from './Login'
 import Notificaciones from './Notificaciones'
 import Ordenes from './Ordenes'
@@ -100,6 +101,7 @@ function App() {
   if (view === 'ia') return <ClasificacionIA />
   if (view === 'duplicados') return <Duplicados />
   if (view === 'ordenes') return <Ordenes />
+  if (view === 'indicadores') return <Indicadores />
 
   return (
     <>
