@@ -1,4 +1,5 @@
 import { apiUrl } from './api.ts';
+import { buildMobileAttestationHeaders, clearAttestedDevice } from './attestation.ts';
 
 export type Credentials = { correo: string; contrasena: string };
 
@@ -74,7 +75,8 @@ export function createSessionClient(mode: Mode) {
   async function request(method: 'POST' | 'GET' | 'DELETE', token?: string, credentials?: Credentials) {
     const path = method === 'POST' ? '/api/v1/sesiones' : '/api/v1/sesiones/actual';
     const url = apiUrl(path, 'inicio de sesión');
-    const headers: Record<string, string> = { 'X-SGIP-Canal': mode.canal };
+    const attestHeaders = mode.canal === 'movil' ? await buildMobileAttestationHeaders(method, path) : {};
+    const headers: Record<string, string> = { 'X-SGIP-Canal': mode.canal, ...attestHeaders };
     if (credentials) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
     const controller = new AbortController();
@@ -92,6 +94,9 @@ export function createSessionClient(mode: Mode) {
       if (response.status === 200 || response.status === 201) {
         const value: unknown = await response.json();
         return { status: response.status, value };
+      }
+      if (response.status === 403 && mode.canal === 'movil') {
+        await clearAttestedDevice();
       }
       return { status: response.status, value: undefined };
     } catch (error) {

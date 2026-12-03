@@ -1,4 +1,4 @@
--- Aplicar tras 001–012 en el proyecto dedicado SGIP, mediante su propietario.
+-- Aplicar tras 001–013 en el proyecto dedicado SGIP, mediante su propietario.
 -- Establecer las contraseñas mediante el gestor privado de secretos, fuera de este archivo.
 BEGIN;
 
@@ -33,7 +33,9 @@ BEGIN
         'reglas_duplicado', 'detecciones_duplicado', 'ejecuciones_ia', 'recomendaciones_ia',
         'ordenes_trabajo', 'orden_capacidades', 'actividades_orden', 'historial_orden',
         'pausas_actividad', 'notificaciones', 'notificacion_destinatarios',
-        'solicitudes_reapertura', 'solicitudes_informacion', 'validaciones_ciudadanas'
+        'solicitudes_reapertura', 'solicitudes_informacion', 'validaciones_ciudadanas',
+        'desafios_atestacion_movil', 'dispositivos_moviles_atestados',
+        'solicitudes_movil_no_repeticion'
     ] LOOP
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated', tabla);
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tabla);
@@ -47,6 +49,10 @@ BEGIN
     END IF;
 END;
 $$;
+
+-- El repositorio de atestación conserva dispositivos y consume nonces sin editarlos.
+REVOKE DELETE ON public.dispositivos_moviles_atestados FROM sgip_api;
+REVOKE UPDATE ON public.solicitudes_movil_no_repeticion FROM sgip_api;
 
 REVOKE ALL ON SEQUENCE public.seq_reportes_codigo, public.seq_ordenes_codigo FROM PUBLIC, anon, authenticated;
 GRANT USAGE, SELECT ON SEQUENCE public.seq_reportes_codigo, public.seq_ordenes_codigo TO sgip_api;

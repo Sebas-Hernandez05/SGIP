@@ -1,4 +1,4 @@
-"""Reproducible PostgreSQL migration runner for SGIP (001..012) with TLS enforcement."""
+"""Reproducible PostgreSQL migration runner for SGIP (001..013) with TLS enforcement."""
 
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ def apply_migrations(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Aplica migraciones SQL 001..012 de SGIP en orden.")
+    parser = argparse.ArgumentParser(description="Aplica migraciones SQL 001..013 de SGIP en orden.")
     parser.add_argument("--dry-run", action="store_true", help="Lista migraciones sin conectar ni ejecutar.")
     parser.add_argument("--production", action="store_true", help="Exige TLS (sslmode=require/verify-ca/verify-full).")
     parser.add_argument("--baseline", default=None, help="Registra versiones <= baseline sin re-ejecutar SQL.")

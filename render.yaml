@@ -22,12 +22,16 @@ services:
       - key: PGSSLMODE
         value: verify-full
       - key: PGSSLROOTCERT
-        value: /etc/secrets/supabase-ca.crt
+        value: backend/certificates/supabase-ca-2021.crt
       - key: CORS_ORIGINS
         sync: false
       - key: ALLOWED_WEB_ORIGIN
         sync: false
       - key: SGIP_WEB_CANAL_SECRET
+        sync: false
+      - key: SGIP_ANDROID_PACKAGE
+        value: com.sgip.pereira.movil
+      - key: SGIP_ANDROID_SIGNER_SHA256
         sync: false
       - key: SUPABASE_URL
         sync: false

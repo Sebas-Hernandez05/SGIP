@@ -51,3 +51,40 @@ $ node --test web/tests/bff.test.mjs
 ℹ todo 0
 ℹ duration_ms 118.591916
 exit=0
+
+Integración D15 Android posterior al merge 0c29c95, 02/12/2026.
+Blueprint añade SGIP_ANDROID_PACKAGE=com.sgip.pereira.movil y SGIP_ANDROID_SIGNER_SHA256 sync:false.
+Validación estructural repetida sobre el mismo esquema oficial: PASS, salida0.
+$ node --test web/tests/bff.test.mjs
+✔ BFF strips forged headers, signs method+path HMAC, and preserves __Host- cookie (22.050917ms)
+✔ Same-origin Render BFF streams >5 MiB payloads, binds query string in HMAC, and proxies binary responses (19.960917ms)
+✔ Render health probe reaches API without Origin and fails safely when API is down (2.921417ms)
+✔ Static server confines files to dist even when a sibling shares its prefix (3.458208ms)
+✔ Android proxy preserves proof headers, target query and body while stripping web-only trust headers (1.549791ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 113.598375
+exit=0
+
+Actualización de CA pública para el siguiente despliegue aprobado, 02/12/2026.
+Sustituye la configuración previa que requería secret file para el CA.
+Fuente oficial indicada por panel Supabase:
+https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
+Archivo público versionado: backend/certificates/supabase-ca-2021.crt
+SHA-256 del certificado DER: 807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa
+Sujeto/emisor Supabase Root 2021 CA. Validez 28/04/2021–26/04/2031.
+openssl verify -CAfile <CA> <CA>: OK, salida0.
+Huella DER cotejada y ssl.create_default_context con CERT_REQUIRED/check_hostname: PASS.
+El archivo contiene un certificado raíz público y ninguna clave privada.
+Render PGSSLROOTCERT=backend/certificates/supabase-ca-2021.crt, PGSSLMODE=verify-full.
+Launcher resuelve rutas relativas contra ROOT y entrega ruta absoluta a los hijos.
+Prueba relativa y absoluta conserva os.environ del proceso supervisor.
+python3.13 -m unittest discover -s scripts/tests -p test_iniciar_render.py -v
+3/3 aprobadas, salida0, 0.260s.
+Blueprint validado de nuevo contra mismo esquema oficial: PASS, salida0.
+Estas pruebas verifican configuración local y CA; no acreditan un nuevo deploy ni TLS remoto.

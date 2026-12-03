@@ -210,3 +210,49 @@ test('Static server confines files to dist even when a sibling shares its prefix
     await fs.rm(root, { recursive: true });
   }
 });
+
+test('Android proxy preserves proof headers, target query and body while stripping web-only trust headers', async () => {
+  let seen;
+  const upstream = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    seen = { url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString() };
+    res.setHeader('Content-Type', 'application/json');
+    res.end('{}');
+  });
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const server = createSameOriginServer({
+    BACKEND_API_URL: `http://127.0.0.1:${upstream.address().port}`,
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const target = '/api/v1/reportes?estado=recibido&zona=sector%20uno';
+  const proof = {
+    'X-SGIP-Canal': 'movil',
+    'X-SGIP-Dispositivo-Id': 'dispositivo-qa',
+    'X-SGIP-Movil-Ts': '1796234400',
+    'X-SGIP-Movil-Nonce': 'nonce-ficticio-de-la-prueba',
+    'X-SGIP-Movil-Firma': 'ZmljdGljaWE=',
+    Authorization: 'Bearer token-ficticio',
+  };
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${target}`, {
+      method: 'POST',
+      headers: { ...proof, 'Content-Type': 'application/json',
+        'X-SGIP-Canal-Firma': 'web-forged', 'X-SGIP-Canal-Ts': '1',
+        'X-SGIP-QA-Canal': 'qa-forged' },
+      body: '{"descripcion":"Prueba ficticia"}',
+    });
+    assert.equal(response.status, 200);
+    assert.equal(seen.url, target);
+    assert.equal(seen.body, '{"descripcion":"Prueba ficticia"}');
+    for (const [name, value] of Object.entries(proof)) {
+      assert.equal(seen.headers[name.toLowerCase()], value);
+    }
+    assert.equal(seen.headers['x-sgip-canal-firma'], undefined);
+    assert.equal(seen.headers['x-sgip-canal-ts'], undefined);
+    assert.equal(seen.headers['x-sgip-qa-canal'], undefined);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => upstream.close(resolve));
+  }
+});

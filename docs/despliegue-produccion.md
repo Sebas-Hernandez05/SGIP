@@ -10,15 +10,15 @@ otras plataformas que aparecen en evidencias anteriores son antecedentes de QA.
 
 | Componente | Resultado observado | Pendiente para aceptación |
 | --- | --- | --- |
-| Render | Conector disponible, con respuesta `USER_NOT_LOGGED_IN` | Conexión de cuenta, workspace, publicación del código aprobado y despliegue real |
+| Render | Cuenta autorizada, `My Workspace`, servicio `sgip-web-api` Free, web y salud HTTPS operativas sobre `e3d1db4` | CA del nuevo árbol y validación funcional real; credenciales dedicadas cargadas |
 | Supabase | Proyecto `SGIP`, `vtzjaofdvbjmvcfjwyud`, `ACTIVE_HEALTHY`, PostgreSQL 17.12, organización en plan `free` | 001–012 aplicadas, 35 tablas con RLS y acceso público revocado. Pendiente conexión TLS de aplicación |
-| Storage | Bucket `sgip-evidencias` existente con `public=false` | Carga y descarga autenticadas desde la API desplegada y denegación a terceros |
-| Gemini | Integración implementada en el backend | Clave privada de proyecto sin facturación y prueba real del modelo configurado |
-| Evaluador | CLI y workflow preparados para intervalo de 300 segundos | Credencial de rol mínimo, certificado CA, workflow publicado y ejecución real |
-| Android | Compilación y D15 a cargo de la instrucción 13.2.1 en otro directorio | APK firmada, integración de la verificación nativa y pruebas físicas finales |
+| Storage | Bucket `sgip-evidencias` existente con `public=false` | Proveedor real verificado desde cliente backend local; falta flujo desde API desplegada |
+| Gemini | Integración implementada en el backend | Cliente backend local contra proveedor gratuito verificado; falta flujo real desde Render |
+| Evaluador | CLI y workflow preparados para intervalo de 300 segundos | CLI real con rol mínimo y CA aprobada; falta workflow publicado y schedule |
+| Android | 13.2.1 publicada en `0c29c95`, con módulo nativo, APK firmada y migración 013 | Revisión integrada de seguridad, URL HTTPS asignada; revalidación de cadena y pruebas con API integrada |
 
 Los resultados locales y las comprobaciones mediante conectores se registran en
-`.trace/DESPLIEGUE-WEB-API.md`. Una respuesta de salud acredita disponibilidad del
+`.trace/DESPLIEGUE-WEB-API.md` y `.trace/INTEGRACION-DESPLIEGUE-013.md`. Una respuesta de salud acredita disponibilidad del
 proceso HTTP. Las pruebas de autenticación, persistencia, Storage e IA se ejecutan
 por separado antes de declarar el sistema operativo.
 
@@ -60,12 +60,22 @@ Procedimiento para la publicación aprobada:
 2. Seleccionar el workspace confirmado de Render. Revisar los servicios existentes
    y las horas disponibles. Crear o actualizar exclusivamente el servicio SGIP con
    `plan: free`, rama `entrega/despliegue-web-api` y despliegue automático desactivado.
-3. Cargar las variables privadas y el certificado público de la CA. Configurar
+3. Cargar las variables privadas y usar la CA pública versionada. Configurar
    `ALLOWED_WEB_ORIGIN` y `CORS_ORIGINS` con el origen HTTPS exacto asignado por Render.
 4. Desplegar el SHA aprobado. Verificar build, procesos, HTTPS, salud, HTML,
    recursos estáticos y rutas de navegación. Registrar URL, deploy ID y SHA.
 5. Ejecutar la matriz funcional de producción con cuentas ficticias por rol.
    Conservar registros y trazas de fallos sin cuerpos, claves, tokens ni cookies.
+
+URL de producción asignada y verificada con certificado TLS y hostname:
+https://sgip-web-api.onrender.com. Servicio `srv-dc89daijnfac73e7mar0`, workspace
+confirmado `tea-dc894o6k1f9s73817na0`, región Oregon. El autor de 13.2.1 debe usar
+este origen HTTPS para la integración final de su APK.
+
+La consola pública y la salud responden 200. Se comprobó 401 sin sesión y 403
+ante origen ajeno. Estas verificaciones todavía no acreditan el inicio de sesión
+con PostgreSQL, las fotografías o Gemini. El servicio tiene deploy automático
+apagado y sigue en el SHA aprobado e3d1db4 mientras se revisa la integración nueva.
 
 ## Configuración privada
 
@@ -73,7 +83,7 @@ Procedimiento para la publicación aprobada:
 | --- | --- | --- |
 | `APP_ENV=production` | Render y evaluador | Obligatorio |
 | `DATABASE_URL` | Render | Rol privado del backend, conexión Session Pooler `5432` o directa, `sslmode=verify-full` |
-| `PGSSLROOTCERT` | Render | Ruta al certificado CA oficial obtenido del proyecto Supabase, por ejemplo `/etc/secrets/supabase-ca.crt` |
+| `PGSSLROOTCERT` | Render | `backend/certificates/supabase-ca-2021.crt`, CA pública oficial resuelta por el supervisor |
 | `CORS_ORIGINS`, `ALLOWED_WEB_ORIGIN` | Render | Origen HTTPS exacto de la web |
 | `SGIP_WEB_CANAL_SECRET` | Render | Secreto aleatorio dedicado de al menos 32 bytes, compartido solo por BFF y API |
 | `SUPABASE_URL` | Render | URL HTTPS del proyecto |
@@ -81,11 +91,14 @@ Procedimiento para la publicación aprobada:
 | `SUPABASE_STORAGE_BUCKET` | Render | `sgip-evidencias`, privado |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Render | Clave de nivel gratuito y modelo disponible |
 | `PROD_DATABASE_URL` | GitHub Actions secret | Rol exclusivo del evaluador con `sslmode=verify-full` |
-| `PROD_DATABASE_CA` | GitHub Actions secret | Certificado CA PEM del proyecto |
 | `SGIP_PROD_CRON_ENABLED` | GitHub Actions variable | `true` únicamente tras verificar las dependencias |
 
-El certificado CA se obtiene en Database Settings del proyecto y se suministra al
-cliente PostgreSQL. Registrar la prueba de cifrado y validación de certificado y
+La CA pública oficial se obtuvo del enlace de Database Settings, se incorporó al
+repositorio y se verificó por SHA-256 DER
+`807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa`.
+El supervisor resuelve su ruta antes de iniciar la API y Actions usa el mismo archivo.
+El certificado público permite verificar el servidor; las claves privadas siguen
+en los almacenes privados correspondientes. Registrar la prueba de cifrado y validación de certificado y
 hostname. Una consulta a `pg_stat_ssl` por el conector administrativo o por el pooler
 no acredita por sí sola el enlace entre Render y Supabase.
 [Conexión PostgreSQL](https://supabase.com/docs/guides/database/connecting-to-postgres)
@@ -150,7 +163,33 @@ Con datos ficticios, registrar esperado, observado, URL y SHA por caso:
 - Reinicio del servicio, persistencia de PostgreSQL/Storage, arranque en frío y
   tiempos medidos en las condiciones documentadas.
 
-## Pruebas finales al recibir la APK Android
+## Integración de 13.2.1 y migración 013
+
+El commit `0c29c95071f05fadc2a94ebee0e36bba59796393` incorpora la autenticación
+Android mediante Key Attestation y prueba de posesión, la migración 013 y el módulo
+nativo `com.sgip.pereira.movil`. La evidencia del autor registra aceptación física
+en Moto Edge 60 Fusion, Android 17. El artefacto firmado pertenece a esa entrega.
+Esta rama incorpora su código y ejecuta regresiones de backend y web.
+
+La migración 013 crea desafíos, dispositivos y nonces de solicitudes, y agrega una
+FK nullable a sesiones. Su aplicación de producción requiere respaldo recuperable
+y verificación de datos 001–012, además de RLS y grants de las tres tablas nuevas
+antes del commit. El rol del evaluador conserva sus permisos actuales.
+
+`SGIP_ANDROID_PACKAGE` y `SGIP_ANDROID_SIGNER_SHA256` deben coincidir exactamente
+con el paquete y certificado del APK aprobado. El origen HTTPS asignado ya se comunicó al responsable. El autor de 13.2.1 debe
+confirmar el origen embebido y revalidar su APK y cadena real frente a la API
+integrada cuando se publique el siguiente SHA aprobado.
+
+La revisión integrada del verificador añade validación de ruta X.509 con PyCA,
+restricciones CA, usos de clave, vigencias y profundidad, además del rechazo de
+caché de revocación vencida. Se conserva el contrato de desafío, registro y PoP.
+La clave vinculada a PoP debe corresponder a la primera extensión de atestación
+confiable desde la raíz. Se requiere repetir la validación con la cadena real del
+Moto y la APK existente antes de aprobar el canal Android en este despliegue.
+[Verificación Android](https://developer.android.com/privacy-and-security/security-key-attestation)
+
+## Pruebas finales con la APK Android
 
 1. Registrar SHA-256 de APK, versión, package name, digest de firma, dispositivo y
    versión Android. Instalar el artefacto aprobado por el responsable de 13.2.1.
@@ -171,9 +210,10 @@ Con datos ficticios, registrar esperado, observado, URL y SHA por caso:
    dispositivo soportado. Conservar los pendientes de aceptación física previos
    hasta contar con evidencia específica.
 
-El proyecto conserva cinco objetos preexistentes del bucket privado. Los roles `sgip_api`
-y `sgip_cron` se crearon sin contraseña y requieren aprovisionamiento privado antes
-de usarlos desde Render o GitHub Actions. El conector administrativo permite comprobar
+El proyecto conserva cinco objetos preexistentes del bucket privado y un PNG nuevo de QA documentado. Los roles `sgip_api`
+y `sgip_cron` recibieron credenciales dedicadas mediante SCRAM después de comprobar
+que todavía carecían de contraseña. La conexión de API ya está guardada en Render.
+Las credenciales se conservan en el almacenamiento privado local con permisos 0600. El conector administrativo permite comprobar
 los grants y las denegaciones de `anon` y `authenticated`; su usuario no puede hacer
 `SET ROLE sgip_api` o `sgip_cron`. Las pruebas con esos roles se realizaron localmente.
 

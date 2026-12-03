@@ -48,6 +48,12 @@ def run_services(services, env):
 
 def main():
     env = dict(os.environ, BACKEND_API_URL="http://127.0.0.1:8000")
+    root_cert = env.get("PGSSLROOTCERT", "").strip()
+    if root_cert:
+        cert_path = Path(root_cert)
+        if not cert_path.is_absolute():
+            cert_path = ROOT / cert_path
+        env["PGSSLROOTCERT"] = str(cert_path.resolve(strict=True))
     services = [
         ([sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
           "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=127.0.0.1"],

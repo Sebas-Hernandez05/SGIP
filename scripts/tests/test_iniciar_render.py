@@ -7,12 +7,26 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 
 
 class RenderSupervisorTests(unittest.TestCase):
+    def test_certificate_path_resolves_before_children_change_directory(self):
+        with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
+            import iniciar_render
+
+        certificate = SCRIPTS.parent / "backend/certificates/supabase-ca-2021.crt"
+        for configured in ("backend/certificates/supabase-ca-2021.crt", str(certificate)):
+            with self.subTest(configured=configured):
+                with patch.dict(os.environ, {"PGSSLROOTCERT": configured}):
+                    with patch.object(iniciar_render, "run_services", return_value=0) as run:
+                        self.assertEqual(iniciar_render.main(), 0)
+                    self.assertEqual(run.call_args.args[1]["PGSSLROOTCERT"], str(certificate.resolve()))
+                    self.assertEqual(os.environ["PGSSLROOTCERT"], configured)
+
     def start_supervisor(self, directory, fail):
         script = directory / "child.py"
         script.write_text(

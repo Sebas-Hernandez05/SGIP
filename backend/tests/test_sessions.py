@@ -400,3 +400,181 @@ def test_health_endpoint_and_production_db_tls_enforcement(monkeypatch):
         res = http.get("/api/v1/salud")
         assert res.status_code == 200
         assert res.json() == {"ok": True}
+
+
+@pytest.fixture
+def attestation_db(db):
+    migrate(db, "013_atestacion_movil.up.sql")
+    try:
+        yield db
+    finally:
+        migrate(db, "013_atestacion_movil.down.sql")
+
+
+def test_mobile_hardware_attestation_pop_replay_and_revocation(attestation_db, monkeypatch):
+    import base64
+    import hashlib
+    import hmac
+    import time
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from app.core.android_attestation import VerifiedAttestation
+    import app.controllers.sessions as sess_ctrl
+
+    db = attestation_db
+    _, cit_email = seed_account(db, "ciudadano")
+    _, crew_email = seed_account(db, "cuadrilla")
+    _, staff_email = seed_account(db, "funcionario")
+    _, admin_email = seed_account(db, "administrador")
+
+    pkg = "com.sgip.pereira.movil"
+    signer = "a" * 64
+    web_secret = "prod-bff-canal-secret-ficticio-32bytes-minimo"
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("SGIP_ANDROID_PACKAGE", pkg)
+    monkeypatch.setenv("SGIP_ANDROID_SIGNER_SHA256", signer)
+    monkeypatch.setenv("SGIP_WEB_CANAL_SECRET", web_secret)
+
+    # Real ECDSA P-256 key pair representing the hardware TEE key
+    hw_priv = ec.generate_private_key(ec.SECP256R1())
+    hw_pub = hw_priv.public_key()
+    spki_der = hw_pub.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    pub_pem = hw_pub.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode("utf-8")
+
+    def fake_verify(chain_b64, expected_challenge, auth_pkg, auth_signer, **kwargs):
+        assert auth_pkg == pkg
+        assert auth_signer == signer
+        if chain_b64 == ["bad", "cert"]:
+            from app.core.android_attestation import AttestationError
+            raise AttestationError("invalid")
+        return VerifiedAttestation(
+            spki_sha256=hashlib.sha256(spki_der).hexdigest(),
+            public_key_pem=pub_pem,
+            security_level=1,
+            package_name=pkg,
+            signer_sha256=signer,
+            verified_boot_state="VERIFIED",
+            device_locked=True,
+            root_sha256="b" * 64,
+        )
+
+    monkeypatch.setattr(sess_ctrl, "verify_android_attestation", fake_verify)
+
+    def sign_pop(device_id: str, method: str, path: str, nonce: str | None = None, ts_val: int | None = None):
+        ts = str(ts_val if ts_val is not None else int(time.time()))
+        n = nonce or f"nonce-{uuid4().hex}"
+        msg = f"movil:{ts}:{n}:{method}:{path}".encode("utf-8")
+        sig = base64.b64encode(hw_priv.sign(msg, ec.ECDSA(hashes.SHA256()))).decode("ascii")
+        return {
+            **MOBILE,
+            "X-SGIP-Dispositivo-Id": device_id,
+            "X-SGIP-Movil-Ts": ts,
+            "X-SGIP-Movil-Nonce": n,
+            "X-SGIP-Movil-Firma": sig,
+        }
+
+    with client() as http_mob, client() as http_web:
+        # 1. Issue single-use challenge
+        ch = http_mob.post(f"{SESSION_URL}/movil/desafio", headers=MOBILE)
+        assert ch.status_code == 201
+        desafio = ch.json()["desafio"]
+
+        # Invalid attestation rejected (403) and consumes challenge
+        assert http_mob.post(
+            f"{SESSION_URL}/movil/registrar-dispositivo",
+            headers=MOBILE,
+            json={"desafio": desafio, "cadena_certificados_b64": ["bad", "cert"]},
+        ).status_code == 403
+
+        # Reusing consumed challenge rejected (403)
+        assert http_mob.post(
+            f"{SESSION_URL}/movil/registrar-dispositivo",
+            headers=MOBILE,
+            json={"desafio": desafio, "cadena_certificados_b64": ["ok", "ok"]},
+        ).status_code == 403
+
+        # 2. Valid challenge + attestation -> device registered
+        ch2 = http_mob.post(f"{SESSION_URL}/movil/desafio", headers=MOBILE).json()["desafio"]
+        reg = http_mob.post(
+            f"{SESSION_URL}/movil/registrar-dispositivo",
+            headers=MOBILE,
+            json={"desafio": ch2, "cadena_certificados_b64": ["leaf", "root"]},
+        )
+        assert reg.status_code == 201
+        device_id = reg.json()["dispositivo_id"]
+        assert reg.json()["nivel_seguridad"] == "TEE"
+
+        # 3. Unattested citizen/crew rejected in production (403)
+        assert http_mob.post(
+            SESSION_URL, headers=MOBILE, json={"correo": cit_email, "contrasena": PASSWORD}
+        ).status_code == 403
+
+        # 4. Citizen login & session check with PoP succeeds
+        cit_login = http_mob.post(
+            SESSION_URL,
+            headers=sign_pop(device_id, "POST", SESSION_URL),
+            json={"correo": cit_email, "contrasena": PASSWORD},
+        )
+        assert cit_login.status_code == 201
+        cit_tok = cit_login.json()["token"]
+        assert http_mob.get(
+            CURRENT_URL, headers={**sign_pop(device_id, "GET", CURRENT_URL), "Authorization": f"Bearer {cit_tok}"}
+        ).status_code == 200
+
+        # 5. Replay of exact same nonce rejected (403)
+        replayed_headers = sign_pop(device_id, "GET", CURRENT_URL, nonce="fixed-replay-nonce-123456")
+        assert http_mob.get(
+            CURRENT_URL, headers={**replayed_headers, "Authorization": f"Bearer {cit_tok}"}
+        ).status_code == 200
+        assert http_mob.get(
+            CURRENT_URL, headers={**replayed_headers, "Authorization": f"Bearer {cit_tok}"}
+        ).status_code == 403
+
+        # 6. Crew login succeeds; Official from mobile rejected (403); Crew from web BFF rejected (403)
+        crew_login = http_mob.post(
+            SESSION_URL,
+            headers=sign_pop(device_id, "POST", SESSION_URL),
+            json={"correo": crew_email, "contrasena": PASSWORD},
+        )
+        assert crew_login.status_code == 201
+        crew_tok = crew_login.json()["token"]
+
+        assert http_mob.post(
+            SESSION_URL,
+            headers=sign_pop(device_id, "POST", SESSION_URL),
+            json={"correo": staff_email, "contrasena": PASSWORD},
+        ).status_code == 403
+
+        ts_w = str(int(time.time()))
+        sig_w = hmac.new(
+            web_secret.encode("utf-8"), f"web:{ts_w}:{ORIGIN}:POST:{SESSION_URL}".encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+        assert http_web.post(
+            SESSION_URL,
+            headers={**WEB, "X-SGIP-Canal-Ts": ts_w, "X-SGIP-Canal-Firma": sig_w},
+            json={"correo": crew_email, "contrasena": PASSWORD},
+        ).status_code == 403
+
+        # 7. Admin revokes device via web BFF -> mobile PoP rejected (403) and session revoked
+        assert http_web.post(
+            SESSION_URL,
+            headers={**WEB, "X-SGIP-Canal-Ts": ts_w, "X-SGIP-Canal-Firma": sig_w},
+            json={"correo": admin_email, "contrasena": PASSWORD},
+        ).status_code == 201
+        rev_path = f"{SESSION_URL}/movil/dispositivos/{device_id}/revocar"
+        sig_rev = hmac.new(
+            web_secret.encode("utf-8"), f"web:{ts_w}:{ORIGIN}:POST:{rev_path}".encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+        assert http_web.post(
+            rev_path,
+            headers={**WEB, "X-SGIP-Canal-Ts": ts_w, "X-SGIP-Canal-Firma": sig_rev},
+            json={"motivo": "Dispositivo extraviado"},
+        ).status_code == 204
+
+        assert http_mob.get(
+            CURRENT_URL, headers={**sign_pop(device_id, "GET", CURRENT_URL), "Authorization": f"Bearer {crew_tok}"}
+        ).status_code == 403
+
+    # 8. Migration 013 rollback & reapply
+    migrate(db, "013_atestacion_movil.down.sql")
+    migrate(db, "013_atestacion_movil.up.sql")

@@ -39,3 +39,26 @@ class SessionPublic(BaseModel):
 
 class MobileSessionPublic(SessionPublic):
     token: str = Field(repr=False)
+
+
+class MobileChallengePublic(BaseModel):
+    desafio: str
+    expira_en: datetime
+
+
+class MobileAttestationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    desafio: str = Field(min_length=16, max_length=128)
+    cadena_certificados_b64: list[str] = Field(min_length=2, max_length=8)
+
+
+class MobileDevicePublic(BaseModel):
+    dispositivo_id: UUID
+    nivel_seguridad: Literal["TEE", "STRONGBOX"]
+
+
+class DeviceRevokeInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    motivo: str = Field(min_length=3, max_length=300)

@@ -1,0 +1,12 @@
+02/12/2026 · Pruebas reales de proveedores desde cliente backend local
+Gemini: clave dedicada SGIP producción, proyecto de nivel gratuito confirmado en AI Studio.
+GeminiClassifierClient.classify_report con descripción ficticia sin datos personales devolvió
+gemini-3.5-flash-lite, categoría Alumbrado y prioridad Normal. La propuesta no se aplicó a un reporte.
+Storage: clave dedicada sgip_produccion. Metadatos bucket HTTP200, public=false.
+SupabaseStorageClient subió PNG ficticio y recuperó exactamente los mismos bytes.
+Objeto de prueba conservado: qa-despliegue/20261202-ccb8c473201d4610bad8c047f8ca32f8/pixel.png
+SHA256 del PNG: 431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460
+Acceso anónimo por ruta pública denegado: HTTP400
+Los cinco objetos anteriores se conservaron. Este único objeto nuevo queda registrado para limpieza autorizada.
+Estas pruebas conectan el backend local con proveedores reales. La llamada desde Render
+y el flujo de web con persistencia y revisión humana continúan pendientes.

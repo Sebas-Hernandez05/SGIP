@@ -1,0 +1,55 @@
+02/12/2026 · Respaldo de producción previo a 013 y restauración verificada
+
+Fuente de esquema y CLI aprobados: e3d1db4577730f08703657c60740f3967cb10945.
+Producción conservada en 001–012. La migración 013 continúa preparada sin aplicar.
+No se modificaron ni eliminaron datos remotos durante esta verificación.
+
+Herramientas
+PostgreSQL 17.12 cliente y servidor nativos, instalados desde Homebrew para
+compatibilidad con el servidor remoto 17.12. No se arrancó el servicio global ni
+se cambió el enlace de PostgreSQL 16. Homebrew actualizó zstd a 1.6.0 como
+dependencia de la instalación. Se utilizó un clúster local temporal exclusivo,
+autenticación SCRAM y escucha loopback. Fue detenido y retirado al terminar.
+
+Conexión y respaldo
+Rol privado sgip_api sobre el Session Pooler de Supabase, puerto 5432.
+sslmode=verify-full y certificado CA oficial. Se verificó
+connection.pgconn.ssl_in_use en la conexión del rol API y en la del rol cron.
+Las contraseñas se suministraron por parámetros privados o PGPASSWORD del
+proceso; no formaron parte de argumentos de shell, comandos publicados ni logs.
+Se mantuvo una transacción REPEATABLE READ READ ONLY, se exportó su snapshot
+y se ejecutó pg_dump 17 con ese snapshot, --data-only --format=custom
+--enable-row-security --schema=public
+--exclude-table=public.esquema_migraciones. El tracking revocado quedó excluido.
+El respaldo contiene las 34 tablas de negocio accesibles al backend, 1 fila total
+y 2 secuencias. Dump, manifiesto de hashes y sumas SHA-256 permanecen solamente
+en la carpeta privada local de producción. Los archivos tienen permisos 0600.
+
+Restauración
+En un clúster PostgreSQL 17.12 desechable se aplicó el esquema original 001–012 y
+los SQL de endurecimiento aprobados del SHA e3d1db4. Se retiraron únicamente los
+datos iniciales generados en esa base temporal antes de pg_restore --data-only
+--no-owner --no-privileges --disable-triggers --exit-on-error.
+La suspensión de triggers fue exclusiva de la restauración en la base local.
+Se comparó el contenido canónico de todas las filas por tabla contra el snapshot
+remoto. También coincidieron columnas, tipos, defaults, nullability,
+restricciones, índices, RLS, políticas, vistas y los valores last_value/is_called
+de las dos secuencias. Resultado aprobado, salida 0.
+
+Evaluador real
+Se archivó exclusivamente backend del SHA e3d1db4 fuera del worktree integrado.
+Se comprobó ausencia de órdenes antes de ejecutar el CLI contra producción con
+sgip_cron, CA oficial y verify-full. Se ejecutó dos veces
+python -m app.jobs.evaluar_vencimientos.
+Primera ejecución: ok=true, órdenes vencidas 0, notificaciones nuevas 0,
+destinatarios notificados 0, salida 0.
+Segunda ejecución: ok=true, órdenes vencidas 0, notificaciones nuevas 0,
+destinatarios notificados 0, salida 0.
+Se verificó así la ejecución real con la base vacía de órdenes. La creación de
+alertas con órdenes vencidas continúa cubierta por las pruebas locales previas;
+esta comprobación remota no creó datos de prueba ni acredita avisos nuevos.
+
+Comando reproducible local saneado
+python <carpeta-privada>/verificar_respaldo.py
+El script lee los secretos locales sin imprimirlos. Sus detalles de conexión,
+respaldo y manifiesto se conservan fuera del repositorio.
