@@ -1,7 +1,7 @@
 Base e3d1db4 + merge 0c29c95 en preparación, árbol local pendiente de aprobación
 postgres (PostgreSQL) 16.16 (Homebrew)
 Python 3.13.18
-Comando ['/Users/santiago/Documents/Codex/2026-11-29/act-a-como-agente-coordinador-principal-2/work/qa-prod/venv313/bin/python', '-B', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-v']
+Comando ['<entorno-python-3.13>/bin/python', '-B', '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-v']
 Exit 0
 test_merge_commit_preserves_both_parents_and_approved_tree (test_entrega.EntregaTests.test_merge_commit_preserves_both_parents_and_approved_tree) ... ok
 test_merge_rejects_changed_parent_with_same_tree (test_entrega.EntregaTests.test_merge_rejects_changed_parent_with_same_tree) ... ok

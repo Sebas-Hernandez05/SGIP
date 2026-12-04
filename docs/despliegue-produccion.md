@@ -10,17 +10,14 @@ otras plataformas que aparecen en evidencias anteriores son antecedentes de QA.
 
 | Componente | Resultado observado | Pendiente para aceptación |
 | --- | --- | --- |
-| Render | Cuenta autorizada, `My Workspace`, servicio `sgip-web-api` Free, web y salud HTTPS operativas sobre `e3d1db4` | CA del nuevo árbol y validación funcional real; credenciales dedicadas cargadas |
-| Supabase | Proyecto `SGIP`, `vtzjaofdvbjmvcfjwyud`, `ACTIVE_HEALTHY`, PostgreSQL 17.12, organización en plan `free` | 001–012 aplicadas, 35 tablas con RLS y acceso público revocado. Pendiente conexión TLS de aplicación |
-| Storage | Bucket `sgip-evidencias` existente con `public=false` | Proveedor real verificado desde cliente backend local; falta flujo desde API desplegada |
-| Gemini | Integración implementada en el backend | Cliente backend local contra proveedor gratuito verificado; falta flujo real desde Render |
-| Evaluador | CLI y workflow preparados para intervalo de 300 segundos | CLI real con rol mínimo y CA aprobada; falta workflow publicado y schedule |
-| Android | 13.2.1 publicada en `0c29c95`, con módulo nativo, APK firmada y migración 013 | Revisión integrada de seguridad, URL HTTPS asignada; revalidación de cadena y pruebas con API integrada |
+| Render | Web/BFF y API HTTPS en el único servicio Free, deploy `4baebb6`, automático desactivado | Desplegar únicamente el SHA de publicación aprobado |
+| Supabase | Migraciones `001`–`013`, RLS en 38 tablas públicas y conexión `verify-full` con CA oficial | Limpieza autorizada y conservando auditoría |
+| Storage | Bucket privado `sgip-evidencias`, acceso autorizado y denegación pública comprobados | Clave anterior revocada y clave dedicada verificada |
+| Gemini | Modelo configurado, recomendación real y revisión humana verificadas | Clave anterior revocada y clave dedicada verificada |
+| Evaluador | CLI manual con rol mínimo, CA oficial y segunda ejecución sin duplicados | Integrar workflow y verificar ejecuciones programadas |
+| Android | PA-03 y PA-04 en Moto Edge 60 Fusion por Wi-Fi con APK firmada y D15 | Aprobación de distribución de la APK |
 
-Los resultados locales y las comprobaciones mediante conectores se registran en
-`.trace/DESPLIEGUE-WEB-API.md` y `.trace/INTEGRACION-DESPLIEGUE-013.md`. Una respuesta de salud acredita disponibilidad del
-proceso HTTP. Las pruebas de autenticación, persistencia, Storage e IA se ejecutan
-por separado antes de declarar el sistema operativo.
+La [aceptación física](../.trace/ACEPTACION-PRODUCCION-13.3.2.md) y la [integración del despliegue](../.trace/INTEGRACION-DESPLIEGUE-013.md) distinguen las comprobaciones locales de las realizadas en producción.
 
 ## Recursos gratuitos y límites
 
@@ -50,16 +47,14 @@ de parada y la salida inesperada de un proceso detienen ambos componentes.
 
 La web consume `/api/v1` en el mismo origen. El BFF conserva el contrato HMAC
 aprobado para web, las cookies `__Host-sgip_session`, la validación de origen y el
-saneamiento de cabeceras externas. El transporte móvil queda sujeto a la
-verificación nativa que integra el otro agente. No activar un atajo QA en producción.
+saneamiento de cabeceras externas. El BFF conserva los encabezados firmados de Android para que FastAPI valide la atestación y la prueba de posesión.
 
 Procedimiento para la publicación aprobada:
 
 1. Revisar diff, evidencia y huella. Publicar la rama únicamente tras aceptación
    explícita de esa huella, siguiendo `AGENTS.md` y `scripts/entrega.py`.
 2. Seleccionar el workspace confirmado de Render. Revisar los servicios existentes
-   y las horas disponibles. Crear o actualizar exclusivamente el servicio SGIP con
-   `plan: free`, rama `entrega/despliegue-web-api` y despliegue automático desactivado.
+   y las horas disponibles. Usar el servicio SGIP existente con `plan: free`. Mantener el despliegue automático desactivado y seleccionar la revisión aprobada para publicación.
 3. Cargar las variables privadas y usar la CA pública versionada. Configurar
    `ALLOWED_WEB_ORIGIN` y `CORS_ORIGINS` con el origen HTTPS exacto asignado por Render.
 4. Desplegar el SHA aprobado. Verificar build, procesos, HTTPS, salud, HTML,
@@ -67,15 +62,7 @@ Procedimiento para la publicación aprobada:
 5. Ejecutar la matriz funcional de producción con cuentas ficticias por rol.
    Conservar registros y trazas de fallos sin cuerpos, claves, tokens ni cookies.
 
-URL de producción asignada y verificada con certificado TLS y hostname:
-https://sgip-web-api.onrender.com. Servicio `srv-dc89daijnfac73e7mar0`, workspace
-confirmado `tea-dc894o6k1f9s73817na0`, región Oregon. El autor de 13.2.1 debe usar
-este origen HTTPS para la integración final de su APK.
-
-La consola pública y la salud responden 200. Se comprobó 401 sin sesión y 403
-ante origen ajeno. Estas verificaciones todavía no acreditan el inicio de sesión
-con PostgreSQL, las fotografías o Gemini. El servicio tiene deploy automático
-apagado y sigue en el SHA aprobado e3d1db4 mientras se revisa la integración nueva.
+La [URL de producción](https://sgip-web-api.onrender.com/) se conserva. El servicio `srv-dc89daijnfac73e7mar0` sirve actualmente `4baebb6` en la región Oregon. Web y salud responden HTTP 200. El próximo despliegue debe registrar el SHA efectivo y mantener la URL de la APK.
 
 ## Configuración privada
 
@@ -103,16 +90,14 @@ hostname. Una consulta a `pg_stat_ssl` por el conector administrativo o por el p
 no acredita por sí sola el enlace entre Render y Supabase.
 [Conexión PostgreSQL](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
-Las claves existentes del equipo se conservan. Si hace falta una credencial dedicada,
-coordinar su creación con el titular y cargarla en el almacén privado correspondiente.
-La rotación o revocación de credenciales compartidas requiere autorización separada.
+Las dos claves antiguas se retiraron de Windows 051 y de sus proveedores con autorización explícita. Las comprobaciones posteriores confirmaron Render, el bucket privado y una generación ficticia con Gemini. Mantener las credenciales dedicadas en los almacenes privados correspondientes.
 
 ## PostgreSQL y Storage
 
 1. Inventariar esquema, historial de migraciones, bucket y objetos existentes.
    En una base con datos, obtener y verificar un respaldo antes de cambiar esquema.
 2. En el proyecto vacío identificado, aplicar las migraciones aprobadas `001` a
-   `012` por orden. Registrar cada versión en `esquema_migraciones` dentro de la
+   `013` por orden. En producción consultar primero el historial y aplicar solo las pendientes. Registrar cada versión en `esquema_migraciones` dentro de la
    misma transacción que el esquema y conservar el historial del proveedor.
 3. Para conexiones directas usar `python scripts/migrar_bd.py --production` con
    configuración privada y CA. Usar Session mode para mantener los bloqueos de
@@ -140,7 +125,7 @@ Primero ejecutar manualmente la CLI del árbol aprobado con conexión privada de
 rol mínimo y CA, y revisar su salida, las notificaciones y una segunda ejecución
 sin duplicados. GitHub exige que el archivo con `workflow_dispatch` exista en la
 rama predeterminada para poder lanzarlo. Después de la integración aprobada,
-verificar ese prerrequisito, ejecutar el workflow manual y habilitar el schedule. Registrar al menos dos ejecuciones programadas con sus
+verificar ese prerrequisito, habilitar `SGIP_PROD_CRON_ENABLED=true` en una ventana aprobada y probar el despacho manual. Registrar al menos dos ejecuciones programadas con sus
 horas reales, duración y resultado. La suspensión de Render debe permitir que el
 job siga ejecutándose en GitHub Actions. RNF-08 conserva su medición pendiente.
 
@@ -158,7 +143,7 @@ Con datos ficticios, registrar esperado, observado, URL y SHA por caso:
   modificación y rechazo por funcionario y el manejo de cuota/fallo del proveedor.
 - Órdenes, estados, reglas de asignación, historial, comunicaciones, cierre,
   valoración, reapertura e indicadores. Las acciones exclusivas de cuadrilla
-  Android se completarán con la APK y su canal verificado.
+  Android se verificaron con la APK y su canal atestado durante PA-04.
 - Evaluador manual y programado, alertas a funcionarios e idempotencia.
 - Reinicio del servicio, persistencia de PostgreSQL/Storage, arranque en frío y
   tiempos medidos en las condiciones documentadas.
@@ -177,16 +162,13 @@ y verificación de datos 001–012, además de RLS y grants de las tres tablas n
 antes del commit. El rol del evaluador conserva sus permisos actuales.
 
 `SGIP_ANDROID_PACKAGE` y `SGIP_ANDROID_SIGNER_SHA256` deben coincidir exactamente
-con el paquete y certificado del APK aprobado. El origen HTTPS asignado ya se comunicó al responsable. El autor de 13.2.1 debe
-confirmar el origen embebido y revalidar su APK y cadena real frente a la API
-integrada cuando se publique el siguiente SHA aprobado.
+con el paquete y certificado del APK aprobado. La APK aceptada contiene el origen HTTPS de Render. El paquete, el digest de firma y la cadena TEE se comprobaron en 13.3.2.
 
 La revisión integrada del verificador añade validación de ruta X.509 con PyCA,
 restricciones CA, usos de clave, vigencias y profundidad, además del rechazo de
 caché de revocación vencida. Se conserva el contrato de desafío, registro y PoP.
 La clave vinculada a PoP debe corresponder a la primera extensión de atestación
-confiable desde la raíz. Se requiere repetir la validación con la cadena real del
-Moto y la APK existente antes de aprobar el canal Android en este despliegue.
+confiable desde la raíz. La cadena real del Moto se verificó con la misma APK durante 13.3.2.
 [Verificación Android](https://developer.android.com/privacy-and-security/security-key-attestation)
 
 ## Pruebas finales con la APK Android
@@ -210,12 +192,9 @@ Moto y la APK existente antes de aprobar el canal Android en este despliegue.
    dispositivo soportado. Conservar los pendientes de aceptación física previos
    hasta contar con evidencia específica.
 
-El proyecto conserva cinco objetos preexistentes del bucket privado y un PNG nuevo de QA documentado. Los roles `sgip_api`
-y `sgip_cron` recibieron credenciales dedicadas mediante SCRAM después de comprobar
-que todavía carecían de contraseña. La conexión de API ya está guardada en Render.
-Las credenciales se conservan en el almacenamiento privado local con permisos 0600. El conector administrativo permite comprobar
-los grants y las denegaciones de `anon` y `authenticated`; su usuario no puede hacer
-`SET ROLE sgip_api` o `sgip_cron`. Las pruebas con esos roles se realizaron localmente.
+## Operación y recuperación
 
-La aceptación de producción requiere las pruebas reales pendientes. La huella
-intermedia identifica la preparación revisable y sus limitaciones.
+- Antes de cambiar un esquema en producción, tomar un respaldo privado de PostgreSQL y registrar el inventario de Storage. Restaurar el respaldo primero en una base desechable. Comprobar versiones de migración, conteos, relaciones, RLS y privilegios con los roles de aplicación y evaluador.
+- Si falla un despliegue, mantener el servicio Free y la URL de producción. Consultar el deploy anterior y la compatibilidad de su código con el esquema aplicado. Ejecutar el rollback autorizado solo después de comprobar compatibilidad. Verificar salud, autenticación, D15, Storage y Gemini, y registrar el SHA activo.
+- Si el esquema requiere recuperación, conservar un respaldo del estado afectado. Validar el procedimiento en una copia, la consistencia de los objetos privados y el acceso por rol antes de intervenir sobre producción.
+- Conservar catálogos y auditoría durante la limpieza de aceptación. Tras aprobar los IDs y las dependencias, usar los mecanismos de SGIP para desactivar las cuentas ficticias de ciudadano, funcionario y cuadrilla y revocar sus sesiones. Para la cuenta administradora de arranque, coordinar un procedimiento auditado separado y confirmar primero un administrador operativo. Los borrados de registros y objetos privados requieren alcance y respaldo por separado.

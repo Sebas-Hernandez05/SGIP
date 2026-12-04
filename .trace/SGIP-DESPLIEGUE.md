@@ -1,9 +1,9 @@
 # Instrucción 13.1 · Infraestructura y seguridad de producción
 
 02/12/2026. Rama `entrega/despliegue` desde `develop` (`8891bc6750b5420bf644d02c8f02a82e20f4faa9`, PR #21 integrado).
-[Guía de despliegue y decisiones](file:///C:/Users/sebas/Documents/ChatGPT/Sebas/SGIP-entorno-windows-051/docs/despliegue-produccion.md) ·
-[D15 canal operativo](file:///C:/Users/sebas/Documents/ChatGPT/Sebas/SGIP-entorno-windows-051/docs/d15-canal-operativo.md) ·
-[Matriz de trazabilidad](file:///C:/Users/sebas/Documents/ChatGPT/Sebas/SGIP-entorno-windows-051/docs/matriz-trazabilidad-sgip.md)
+[Guía de despliegue y decisiones](file:///../docs/despliegue-produccion.md) ·
+[D15 canal operativo](file:///../docs/d15-canal-operativo.md) ·
+[Matriz de trazabilidad](file:///../docs/matriz-trazabilidad-sgip.md)
 
 > **Estado:** **Instrucción 13.1** publicada (`9704b42b8a2ddbbba9d2b09e9e3e3f8050cfb740`) y **Instrucción 13.2.1** (Android Keystore hardware-backed Key Attestation + PoP + APK firmado `com.sgip.pereira.movil`) implementada y verificada físicamente en **Moto Edge 60 Fusion** (Android 17, `TEE` nivel 1) con `APP_ENV=production`. **Alcance definitivo ratificado:** únicamente **Web** y **Android (APK propio firmado)**; **iOS queda excluido de `v1.0.0`**. Pendiente aprobación de huella y siguientes etapas: **13.2.2** (despliegue definitivo web + Android y verificación del BFF web desplegado), **13.3** (documentación y entrega final) y publicación estable **v1.0.0** en `main`, además de `RNF-08` (99 %) y rotación coordinada de credenciales.
 

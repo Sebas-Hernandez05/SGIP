@@ -18,11 +18,16 @@ def run_services(services, env):
         nonlocal stopping
         stopping = True
 
-    previous_handlers = {sig: signal.signal(sig, request_stop)
-                         for sig in (signal.SIGTERM, signal.SIGINT)}
+    stop_signals = [signal.SIGTERM, signal.SIGINT]
+    child_options = {}
+    if os.name == "nt":
+        stop_signals.append(signal.SIGBREAK)
+        # El evento de consola dirigido al supervisor no debe alcanzar a los hijos.
+        child_options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    previous_handlers = {sig: signal.signal(sig, request_stop) for sig in stop_signals}
     try:
         for command, directory in services:
-            children.append(subprocess.Popen(command, cwd=directory, env=env))
+            children.append(subprocess.Popen(command, cwd=directory, env=env, **child_options))
         while not stopping:
             for child in children:
                 status = child.poll()
