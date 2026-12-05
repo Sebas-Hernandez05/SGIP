@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: sgip-web-api
+    runtime: python
+    plan: free
+    branch: entrega/despliegue-web-api
+    autoDeployTrigger: 'off'
+    buildCommand: |
+      pip install -r backend/requirements.txt
+      cd web && npm ci && npm run build
+    startCommand: python scripts/iniciar_render.py
+    healthCheckPath: /api/v1/salud
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: PYTHON_VERSION
+        value: 3.13.18
+      - key: DATABASE_URL
+        sync: false
+      - key: PGSSLMODE
+        value: verify-full
+      - key: PGSSLROOTCERT
+        value: backend/certificates/supabase-ca-2021.crt
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ALLOWED_WEB_ORIGIN
+        sync: false
+      - key: SGIP_WEB_CANAL_SECRET
+        sync: false
+      - key: SGIP_ANDROID_PACKAGE
+        value: com.sgip.pereira.movil
+      - key: SGIP_ANDROID_SIGNER_SHA256
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: sgip-evidencias
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite

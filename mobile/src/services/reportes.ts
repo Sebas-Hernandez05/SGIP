@@ -1,4 +1,5 @@
 import { apiUrl, uploadMultipartWithXhr } from './api.ts';
+import { buildMobileAttestationHeaders, clearAttestedDevice } from './attestation.ts';
 
 export type MobileReportSummary = {
   id: string;
@@ -49,9 +50,12 @@ export async function fetchMobileReportJson<T>(
   const isMultipart = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const timer = setTimeout(() => controller.abort(), isMultipart ? 45000 : 15000);
   try {
-    const headers: Record<string, string> = { ...authHeaders(auth) };
+    const apiPath = `/api/v1/${service}${path}`;
+    const method = (init.method ?? 'GET').toUpperCase();
+    const attestHeaders = auth.canal === 'movil' ? await buildMobileAttestationHeaders(method, apiPath) : {};
+    const headers: Record<string, string> = { ...authHeaders(auth), ...attestHeaders };
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
-    const targetUrl = apiUrl(`/api/v1/${service}${path}`, service);
+    const targetUrl = apiUrl(apiPath, service);
     let status: number;
     let parsed: unknown = null;
     if (isMultipart && typeof XMLHttpRequest !== 'undefined') {
@@ -72,7 +76,10 @@ export async function fetchMobileReportJson<T>(
     }
     if (status < 200 || status >= 300) {
       if (status === 401) throw new MobileReportError(401, 'Tu sesión expiró. Ingresa nuevamente.');
-      if (status === 403) throw new MobileReportError(403, 'No tienes permiso para realizar esta acción.');
+      if (status === 403) {
+        if (auth.canal === 'movil') await clearAttestedDevice();
+        throw new MobileReportError(403, 'No tienes permiso para realizar esta acción.');
+      }
       if ([409, 422].includes(status)) {
         const body = parsed as { detail?: unknown } | null;
         const msg = typeof body?.detail === 'string' && body.detail

@@ -1,0 +1,38 @@
+Integración local e3d1db4 + 0c29c95 · 02/12/2026
+Comprobación de datos y privilegios, pendiente de aprobación del árbol integrado.
+
+scripts/tests/test_migrar_bd.py actualizado a 001–013 tras el automerge.
+Se añadió test_upgrade_013_preserves_account_and_session_and_can_revert.
+Instala 001–012 en esquema vacío desechable, agrega una cuenta y una sesión web
+ficticias, aplica 013 y compara el JSON completo previo. La cuenta y todos los
+campos anteriores de la sesión se conservan exactamente, con el nuevo vínculo
+dispositivo_atestado_id NULL. Revierte 013, verifica que las 3 tablas y la columna
+nueva desaparecen conservando los datos anteriores. Se retira exclusivamente
+el registro de 013 en el tracking de la base temporal y se comprueba reaplicación.
+La suite de scripts aprobó 21/21 pruebas en 20,94 s, salida 0, incluidos los
+8 casos del migrador. Constan en integracion-013-scripts-qa.txt.
+
+Comando local adicional
+work/qa-prod/venv313/bin/python work/verificar_datos_013.py
+Python 3.13, PostgreSQL 16 nativo en loopback y clúster desechable exclusivo.
+Resultado, salida 0
+PostgreSQL native: migrations 001–013 + repeatable Supabase RLS/grants PASS
+013 API role: challenge insert+consume once+cleanup; device insert+read+revoke; nonce insert+duplicate rejected+cleanup PASS
+013 permissions: anon/authenticated/cron cannot read3 tables; API cannot delete devices or update nonces PASS
+Cron role: real overdue insert+recipient, repeat idempotency PASS
+Denied anon/authenticated, cron password access and account update PASS
+API role: read, registration insert, security_invoker view and transition trigger PASS
+
+El script aplicó 001–013 desde cero, aplicó seguridad-supabase.sql y
+rol-evaluador.sql dos veces y probó consultas con SET ROLE. Las nuevas tablas
+son desafios_atestacion_movil, dispositivos_moviles_atestados y
+solicitudes_movil_no_repeticion. Todas tienen RLS habilitado con política privada
+para sgip_api; se revocan permisos de PUBLIC, anon y authenticated. sgip_cron
+carece de grants sobre ellas. Se revocan DELETE de dispositivos y UPDATE de
+nonces porque esos permisos no son utilizados por el repositorio aprobado.
+El script no utiliza certificados de dispositivo reales: las filas son solo
+fixtures ficticias para probar restricciones SQL y privilegios.
+
+Los clústeres temporales se detuvieron y retiraron al terminar.
+No se aplicó 013 ni se modificaron privilegios en Supabase producción.
+La producción conserva 001–012 hasta una aplicación posterior autorizada.

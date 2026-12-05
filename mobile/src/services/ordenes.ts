@@ -1,4 +1,5 @@
 import { apiUrl, uploadMultipartWithXhr } from './api.ts';
+import { buildMobileAttestationHeaders, clearAttestedDevice } from './attestation.ts';
 import { authHeaders, type MobileReportAuth } from './reportes.ts';
 
 export type EvidenceMoment = 'antes' | 'durante' | 'despues';
@@ -90,10 +91,13 @@ async function fetchOrderJson<T>(path: string, auth: MobileReportAuth, init: Req
   const isMultipart = typeof FormData !== 'undefined' && init.body instanceof FormData;
   const timer = setTimeout(() => controller.abort(), isMultipart ? 45000 : 15000);
   try {
+    const apiPath = `/api/v1/ordenes${path}`;
+    const method = (init.method ?? 'GET').toUpperCase();
+    const attestHeaders = auth.canal === 'movil' ? await buildMobileAttestationHeaders(method, apiPath) : {};
     const extraHeaders = (init.headers as Record<string, string> | undefined) ?? {};
-    const headers: Record<string, string> = { ...authHeaders(auth), ...extraHeaders };
+    const headers: Record<string, string> = { ...authHeaders(auth), ...attestHeaders, ...extraHeaders };
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
-    const targetUrl = apiUrl(`/api/v1/ordenes${path}`, 'ordenes');
+    const targetUrl = apiUrl(apiPath, 'ordenes');
 
     let status: number;
     let parsed: unknown = null;
@@ -120,7 +124,10 @@ async function fetchOrderJson<T>(path: string, auth: MobileReportAuth, init: Req
 
     if (status < 200 || status >= 300) {
       if (status === 401) throw new MobileOrderError(401, 'Tu sesión expiró. Ingresa nuevamente.');
-      if (status === 403) throw new MobileOrderError(403, 'No tienes permiso para operar esta orden.');
+      if (status === 403) {
+        if (auth.canal === 'movil') await clearAttestedDevice();
+        throw new MobileOrderError(403, 'No tienes permiso para operar esta orden.');
+      }
       if (status === 409 || status === 422) {
         const body = parsed as { detail?: unknown } | null;
         const msg = typeof body?.detail === 'string' && body.detail

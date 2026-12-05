@@ -3,15 +3,15 @@
 Auditoría integral sobre `develop` (`1a5c99c3adecd463f0f2b667c0075fd647b99645`) y `entrega/integracion-final` (`cd37c4de4bd5a5f25407b1616f0eb55094eaa39e`).
 Estados: **aprobado** (implementación + evidencia verificable), **parcial** (implementado con limitación/pendiente acotado), **pendiente** (requiere decisión, medición en despliegue o aceptación física 12.2), **no aplicable** (con justificación).
 
-> **Estado de avance:** **instrucciones 12.1 y 12.2 completadas** con las tablas exactas de [Requerimientos Específicos en Notion](https://app.notion.com/p/3de14e04c5cb803babfaefe03b6fbf3e), decisiones `UIM-10`, `RN-02`, `D04`, `D07`, `D09` ratificadas y aceptación física integral verificada en **Moto Edge 60 Fusion** (Android 17, Expo Go SDK 58) + Microsoft Edge; pendiente únicamente despliegue/verificación en producción de `D15` (`RR-09`/`RR-10`) y SLA `RNF-08`.
-> **Conciliación de referencias históricas:** el antiguo `RF-037` sobre límites de la IA fue reubicado en la sección 3.3 como `RR-01` (desplazando `RF-038`–`RF-067` a `RF-037`–`RF-066` en la renumeración histórica, consolidándose la sección 3.1 vigente en `RF-001`–`RF-059`). `CU-25` y `CU-26` figuran en referencias cruzadas de casos de uso sin tabla separada en Notion; las evidencias históricas previas se conservan sin renumerar.
+> **Estado de avance:** **instrucciones 12.1–12.3, 13.2.1, 13.2.2 y aceptación física 13.3.2 completadas** sobre [Requerimientos Específicos en Notion](https://app.notion.com/p/3de14e04c5cb803babfaefe03b6fbf3e), alcance oficial **Web + Android (APK propio firmado)** (`iOS` excluido de `v1.0.0`), BFF web HTTPS y atestación nativa Android (`TEE`) verificados en producción (`https://sgip-web-api.onrender.com`) con Moto Edge 60 Fusion por Wi-Fi (`4baebb6`). `RNF-08` continúa **pendiente** y `RNF-09` **parcial**.
+> **Conciliación de referencias históricas:** el antiguo `RF-037` sobre límites de la IA fue reubicado en la sección 3.3 como `RR-01` (desplazando `RF-038`–`RF-067` a `RF-037`–`RF-066` en la renumeración histórica, consolidándose la sección 3.1 vigente en `RF-001`–`RF-059`). Notion usa `CU-25` para trazabilidad y también para alertas de plazos en la ficha detallada. El diagrama y el listado por actor identifican alertas como `CU-26`. Se conserva la nomenclatura de origen y se traza la prestación por `RF-058` y `RF-059`.
 
 ## 1. Requerimientos Funcionales (`RF-001` a `RF-059`)
 
 | ID | Descripción (Notion 3.1) | Componente | Implementación principal | Evidencia verificable | Estado | Pendientes / Notas |
 | --- | --- | --- | --- | --- | --- | --- |
 | RF-001 | Registro del ciudadano | Backend, Web, Móvil | `controllers/citizens.py`, `web/src/App.tsx`, `mobile/src/app/index.tsx`, `001_ciudadanos` | `test_registration.py`, `web`/`mobile` tests, Edge | **aprobado** | — |
-| RF-002 | Controlar la autenticación de los usuarios | Backend, Web, Móvil | `controllers/sessions.py`, `web/src/Login.tsx`, `mobile/src/app/ingresar.tsx`, `002_sesiones_usuario` | `test_sessions.py`, móvil `session.ts` tests, Edge | **parcial** | D15 en producción (QA verificado con `X-SGIP-QA-Canal`). |
+| RF-002 | Controlar la autenticación de los usuarios | Backend, Web, Móvil | `controllers/sessions.py`, `web/src/Login.tsx`, `mobile/src/app/ingresar.tsx`, `002_sesiones_usuario`, `013_atestacion_movil` | `test_sessions.py`, móvil `session.ts` tests, Edge BFF HTTPS y APK `com.sgip.pereira.movil` en Moto Edge 60 Fusion contra Render prod (`13.3.2`) | **aprobado** | Alcance Web + Android (`v1.0.0`); `iOS` excluido. |
 | RF-003 | Controlar el acceso según permisos del rol | Backend | `services/sessions.py`, `repositories/sessions.py` | `test_sessions.py`, `test_accounts.py`, todos los routers | **aprobado** | — |
 | RF-004 | Registrar fecha, usuario y operación | Backend, BD | `auditoria_ciudadanos`, `auditoria_cuentas`, `auditoria_parametrizacion`, `reporte_historial`, `historial_orden` | Pruebas de rollback y auditoría por módulo | **aprobado** | — |
 | RF-005 | Permitir al administrador acceder por web o móvil | Backend, Web | Web: `Accounts.tsx`, `Parametrizacion.tsx`, `Indicadores.tsx` | `test_accounts.py`, `test_parametrizacion.py` | **aprobado** | Ratificado excluir `UIM-10` móvil en esta versión; acceso administrativo completo en Web. |
@@ -38,7 +38,7 @@ Estados: **aprobado** (implementación + evidencia verificable), **parcial** (im
 | RF-026 | Consultar estado actual de sus reportes (ciudadano) | Backend, Web, Móvil | `GET /api/v1/reportes/mios`, `GET /api/v1/reportes/{id}` | `test_reportes.py` | **aprobado** | — |
 | RF-027 | Consultar historial, comentarios y evidencias | Backend, Web, Móvil | `GET /api/v1/reportes/{id}`, `GET .../evidencias/{id}`, `POST .../comentarios` | `test_reportes.py` | **aprobado** | — |
 | RF-028 | Detectar posibles duplicados (zona, categoría, tiempo) | Backend, Web | `controllers/duplicados.py`, `006_duplicados`, `Duplicados.tsx` | `test_duplicados.py`, Edge | **aprobado** | — |
-| RF-029 | Revisar y gestionar posibles duplicados (funcionario) | Backend, Web | `POST /api/v1/duplicados/{id}/decision`, `Duplicados.tsx` | `test_duplicados.py`, Edge | **aprobado** | Similitud fotográfica automatizada cubierta en `RN-02`. |
+| RF-029 | Revisar y gestionar posibles duplicados (funcionario) | Backend, Web | `PATCH /api/v1/duplicados/{id}/revision`, `Duplicados.tsx` | `test_duplicados.py`, Edge | **aprobado** | La comparación visual es humana. La similitud automatizada se difirió en `RN-02`. |
 | RF-030 | Enviar información del reporte a API real de IA | Backend | `services/ia.py` (`gemini-3.5-flash-lite`), `007_clasificacion_ia` | `test_ia.py` | **aprobado** | — |
 | RF-031 | Proponer categoría si solo adjunta fotografía | Backend | `services/ia.py` | `test_ia.py` | **aprobado** | — |
 | RF-032 | Proponer prioridad para el reporte | Backend | `services/ia.py` | `test_ia.py` | **aprobado** | — |
@@ -76,22 +76,22 @@ Estados: **aprobado** (implementación + evidencia verificable), **parcial** (im
 | --- | --- | --- | --- | --- | --- |
 | RNF-01 | Seguridad | Autenticación previa al acceso a funcionalidades protegidas | `401` verificado en todos los routers protegidos | **aprobado** | — |
 | RNF-02 | Seguridad | Autorización basada en roles y permisos | `403` verificado por rol y propietario en web, móvil y API | **aprobado** | — |
-| RNF-03 | Seguridad | Comunicaciones cliente-API mediante HTTPS | `HTTPSRedirectMiddleware` en prod, cookie `__Host-`, TLS en Edge QA; falta D15 en prod | **parcial** | D15 operativo pendiente; rotación coordinada de claves QA antes de despliegue. |
+| RNF-03 | Seguridad | Comunicaciones cliente-API mediante HTTPS | `HTTPSRedirectMiddleware` en prod, cookie `__Host-`, TLS `verify-full` en Supabase, BFF HTTPS en Render y Android Key Attestation + PoP ECDSA P-256 en APK firmado | **aprobado** | Verificado en producción (`13.3.2`). Claves compartidas previas retiradas del `.env` local. |
 | RNF-04 | Seguridad | Validación de datos previa al procesamiento o almacenamiento | Pydantic + `RequestValidationError` (`422` sin eco) + firma binaria de imágenes | **aprobado** | — |
 | RNF-05 | Seguridad | Protección de operaciones críticas en servidor | Transacciones `FOR UPDATE`, bloqueo consultivo y verificación de actor en servidor | **aprobado** | — |
 | RNF-06 | Trazabilidad | Conservación de fechas, usuarios y operaciones realizadas | Tablas de auditoría e historiales `reporte_historial` / `historial_orden` | **aprobado** | — |
 | RNF-07 | Integridad | Integridad de datos entre aplicaciones web y móvil | API central única + `psycopg` transacciones + FKs `ON DELETE RESTRICT` | **aprobado** | — |
 | RNF-08 | Disponibilidad | Disponibilidad de la API al 99% (SLA) | Arquitectura desacoplada + CLI cron `app.jobs.evaluar_vencimientos` | **pendiente** | No comprobable mediante pruebas locales breves; requiere monitoreo en producción. |
-| RNF-09 | Rendimiento | <= 2 s operaciones sencillas; <= 10 s operaciones complejas | Benchmark `N=20`: simples `38.6–183.9 ms` avg (`max 279.5 ms`), complejas `51.9–63.7 ms` avg (`max 150.4 ms`, 5x conc. `197.7 ms`) | **aprobado** | — |
+| RNF-09 | Rendimiento | <= 2 s operaciones sencillas; <= 10 s operaciones complejas | Local `N=20`: `38.6–183.9 ms` / `51.9–63.7 ms`; Prod Render: `/indicadores` `1.14 s` (`<= 10 s`), `/reportes` `2.22 s`, reapertura `0.98 s`, arranque en frío medido de `32,281 s` con tres HTTP 503 previos | **parcial** | Cumple holgadamente en entorno local; en Render Free + red internacional presenta latencia ~`2.2 s` y cold start. |
 | RNF-010 | Usabilidad | Claridad e identificación sencilla siguiendo WCAG | `skip-link`, ARIA, tablas textuales junto a gráficos, contraste y foco | **aprobado** | — |
-| RNF-011 | Compatibilidad | Compatibilidad móvil con dispositivos soportados (Expo SDK 58) | `expo export` Android e iOS exitosos; aceptación física integral en Moto Edge 60 Fusion (Android 17, Expo Go SDK 58) | **aprobado** | — |
+| RNF-011 | Compatibilidad | Compatibilidad móvil con dispositivos soportados (Android, Expo SDK 58) | APK firmado `com.sgip.pereira.movil` y aceptación física en Moto Edge 60 Fusion (Android 17) | **aprobado** | Alcance móvil oficial: Android (`v1.0.0`); iOS excluido. |
 | RNF-012 | Mantenibilidad | Organización modular del backend | Capas `controllers` / `services` / `repositories` / `schemas` / `jobs` | **aprobado** | — |
 | RNF-013 | Interoperabilidad | Comunicación clientes-backend mediante API común | `web/` y `mobile/` consumen exclusivamente REST `/api/v1/*` | **aprobado** | — |
-| RNF-014 | Calidad | Pruebas de integración entre web, móvil y API | `100` backend + `11` scripts + `16` móvil + Edge + Moto Edge 60 Fusion (12.2) + CI 3 trabajos | **aprobado** | — |
+| RNF-014 | Calidad | Pruebas de integración entre web, móvil y API | `109` backend + `22` scripts (con parche Windows) + `5` BFF web + `16` móvil + aceptación física `13.3.2` en Render/Moto Edge 60 Fusion | **aprobado** | — |
 | RNF-015 | Protección de Datos | Uso de datos ficticios o anonimizados en IA | `services/ia.py` envía datos anonimizados/ficticios a `gemini-3.5-flash-lite` | **aprobado** | — |
 | RNF-016 | IA Responsable | Revisión humana y ausencia de ejecución autónoma | `test_ia.py`: recomendaciones quedan `PENDIENTE` hasta decisión humana | **aprobado** | — |
 | RNF-017 | Manejo de Errores | Respuestas controladas ante errores | `401`/`403`/`404`/`409`/`422`/`503` con mensajes controlados y `NO_STORE` | **aprobado** | — |
-| RNF-018 | Escalabilidad | Ampliación sin modificar completamente existentes | Migraciones incrementales `001`–`011` y módulos desacoplados | **aprobado** | — |
+| RNF-018 | Escalabilidad | Ampliación sin modificar completamente existentes | Migraciones incrementales `001`–`013` y módulos desacoplados | **aprobado** | — |
 
 ## 3. Restricciones y Reglas de Negocio (`RR-01`–`RR-10`, `RN-01`–`RN-02`)
 
@@ -105,7 +105,17 @@ Estados: **aprobado** (implementación + evidencia verificable), **parcial** (im
 | RR-06 | Orden de trabajo siempre asociada a un reporte | **aprobado** | FK `NOT NULL` + `test_ordenes.py`. |
 | RR-07 | Asignación exige cuadrilla compatible en capacidades y área | **aprobado** | `test_ordenes.py` (`422`). |
 | RR-08 | Usuario solo una sesión activa en un único dispositivo | **aprobado** | Índice único parcial `sesiones_usuario_abierta_idx` + `test_sessions.py`. |
-| RR-09 | Funcionario solo accede desde la web | **parcial** | Aplicado en QA (`X-SGIP-QA-Canal`); D15 pendiente en producción. |
-| RR-10 | Cuadrilla solo accede desde el móvil | **parcial** | Aplicado en QA (`X-SGIP-QA-Canal`); D15 pendiente en producción. |
+| RR-09 | Funcionario solo accede desde la web | **aprobado** | Verificado en producción (`13.3.2`): `201` en Web BFF (`__Host-sgip_session`) y rechazo `403` en APK Android. |
+| RR-10 | Cuadrilla solo accede desde el móvil | **aprobado** | Verificado en producción (`13.3.2`): `201` en APK Android con PoP y rechazo `403` en Web BFF. |
 | RN-01 | Duplicado por mismo ID, categoría y zona en < 1 minuto | **aprobado** | Vista `coincidencias_duplicados_rn01` + `test_duplicados.py`. |
 | RN-02 | Identificación fotográfica en duplicación (opcional) | **aprobado** | `RN-02` ratificada: comparación visual humana asistida; CV/hashing aplazados. |
+
+## Restricciones del sistema (Notion 3.5)
+
+| IDs | Trazabilidad de implementación y evidencia |
+| --- | --- |
+| RS-001, RS-002, RS-003, RS-005, RS-012, RS-013 | Arquitectura Web + Android + FastAPI, API central y persistencia PostgreSQL. Véanse [arquitectura](arquitectura.md), [manual técnico](manual-tecnico.md) y [despliegue](despliegue-produccion.md). |
+| RS-004, RS-010 | Integración y recorrido Android–Web comprobados en PA-04, con regresiones de backend, BFF y móvil. |
+| RS-006, RS-007, RS-008, RS-014 | Gemini operativo como asistencia con revisión humana y trazabilidad. Véase [integración Gemini](integracion-gemini.md). |
+| RS-009 | Seguridad de API y separación de roles verificadas en PA-02 y PA-03. Véase [D15](d15-canal-operativo.md). |
+| RS-011 | Alcance académico y uso de datos ficticios o previamente anonimizados. |

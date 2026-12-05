@@ -61,6 +61,11 @@ async def validation_error(request: Request, error: RequestValidationError):
     return JSONResponse(status_code=422, content={"detail": details}, headers={"Cache-Control": "no-store"})
 
 
+@app.get("/api/v1/salud", include_in_schema=False)
+def health_check():
+    return JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+
+
 app.include_router(citizens_router)
 app.include_router(sessions_router)
 app.include_router(accounts_router)

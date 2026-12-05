@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/api/v1/:path*", "destination": "/api/bff?__sgip_path=:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

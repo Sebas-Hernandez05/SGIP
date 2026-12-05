@@ -48,7 +48,9 @@ class SessionService:
     def __init__(self, repository: SessionsRepository):
         self.repository = repository
 
-    def login(self, email: str, password: str, channel: Channel, verified: bool) -> tuple[SessionPublic, str]:
+    def login(
+        self, email: str, password: str, channel: Channel, verified: bool, *, device_id=None
+    ) -> tuple[SessionPublic, str]:
         account = self.repository.find_account(email)
         valid_password = verify_password(password, account["password_hash"] if account else None)
         if not valid_password or account is None or account["estado"] != "activo":
@@ -56,14 +58,21 @@ class SessionService:
         _authorize_channel(account["rol"], channel, verified)
 
         token = secrets.token_urlsafe(32)
-        owner, session = self.repository.replace_session(account, channel, _token_hash(token))
+        owner, session = self.repository.replace_session(account, channel, _token_hash(token), device_id=device_id)
         return _public_session(owner, session), token
 
-    def current(self, token: str, channel: Channel, verified: bool, *, revoke: bool = False) -> SessionPublic:
+    def current(
+        self, token: str, channel: Channel, verified: bool, *, revoke: bool = False, device_id=None
+    ) -> SessionPublic:
         owner, session = self.repository.use_session(
-            _token_hash(token), _authorize_session(channel, verified), revoke=revoke,
+            _token_hash(token),
+            _authorize_session(channel, verified),
+            revoke=revoke,
+            expected_device_id=device_id,
         )
         return _public_session(owner, session)
 
-    def authorized_transaction(self, token: str, channel: Channel, verified: bool):
-        return self.repository.session_transaction(_token_hash(token), _authorize_session(channel, verified))
+    def authorized_transaction(self, token: str, channel: Channel, verified: bool, *, device_id=None):
+        return self.repository.session_transaction(
+            _token_hash(token), _authorize_session(channel, verified), expected_device_id=device_id
+        )
