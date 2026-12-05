@@ -1,0 +1,121 @@
+Base SHA 9704b42b8a2ddbbba9d2b09e9e3e3f8050cfb740, árbol local pendiente de aprobación
+postgres (PostgreSQL) 16.16 (Homebrew)
+Python 3.13.18
+Comando ['<entorno-python-3.13>/bin/python', '-m', 'pytest', '-q', '-rA', '-p', 'no:cacheprovider']
+Exit 0
+........................................................................ [ 70%]
+..............................                                           [100%]
+=============================== warnings summary ===============================
+../../../../../Documents/Codex/2026-11-29/act-a-como-agente-coordinador-principal-2/work/qa-prod/venv313/lib/python3.13/site-packages/fastapi/testclient.py:1
+  <entorno-python-3.13>/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+==================================== PASSES ====================================
+___________ test_postgres_registration_persists_audit_and_duplicate ____________
+----------------------------- Captured stdout call -----------------------------
+RF001 local registration concurrency=1 elapsed_seconds=0.0524
+=========================== short test summary info ============================
+PASSED tests/test_accounts.py::test_admin_lifecycle_revokes_session_and_audits_actor[funcionario-channel0]
+PASSED tests/test_accounts.py::test_admin_lifecycle_revokes_session_and_audits_actor[cuadrilla-channel1]
+PASSED tests/test_accounts.py::test_all_operations_deny_missing_session_and_non_admin_roles
+PASSED tests/test_accounts.py::test_admin_route_rechecks_channel_origin_revocation_and_account_state
+PASSED tests/test_accounts.py::test_managed_domains_and_validation_preserve_rf001
+PASSED tests/test_accounts.py::test_audit_failure_rolls_back_deactivation_and_session_revocation
+PASSED tests/test_cierre_seguimiento.py::test_resolution_and_closure_require_explicit_verified_staff_action
+PASSED tests/test_cierre_seguimiento.py::test_finalizing_an_order_does_not_resolve_or_close_its_report
+PASSED tests/test_cierre_seguimiento.py::test_closure_rejects_a_legacy_resolved_report_with_a_pending_order
+PASSED tests/test_cierre_seguimiento.py::test_order_creation_and_resolution_are_serialized
+PASSED tests/test_duplicados.py::test_rn01_uses_strict_creation_interval[delta0-True]
+PASSED tests/test_duplicados.py::test_rn01_uses_strict_creation_interval[delta1-True]
+PASSED tests/test_duplicados.py::test_rn01_uses_strict_creation_interval[delta2-False]
+PASSED tests/test_duplicados.py::test_rn01_uses_strict_creation_interval[delta3-False]
+PASSED tests/test_duplicados.py::test_candidates_require_same_non_null_classification_and_owner[ciudadano]
+PASSED tests/test_duplicados.py::test_candidates_require_same_non_null_classification_and_owner[categoria]
+PASSED tests/test_duplicados.py::test_candidates_require_same_non_null_classification_and_owner[zona]
+PASSED tests/test_duplicados.py::test_candidates_require_same_non_null_classification_and_owner[sin_zona]
+PASSED tests/test_duplicados.py::test_candidates_require_same_non_null_classification_and_owner[sin_categoria]
+PASSED tests/test_duplicados.py::test_reclassification_reuses_pending_and_preserves_resolutions
+PASSED tests/test_duplicados.py::test_photos_are_optional_and_use_existing_report_authorization
+PASSED tests/test_duplicados.py::test_duplicados_reject_unauthenticated_wrong_role_or_channel
+PASSED tests/test_duplicados.py::test_concurrent_classification_and_review_create_one_auditable_decision
+PASSED tests/test_ia.py::test_ai_recommendation_description_and_anonymization
+PASSED tests/test_ia.py::test_ai_recommendation_photo_only_report
+PASSED tests/test_ia.py::test_ai_rejects_unknown_catalog_and_preserves_manual_classification
+PASSED tests/test_ia.py::test_ai_error_handling_and_bounded_retries[404-503-GEMINI_MODEL_NOT_FOUND-1]
+PASSED tests/test_ia.py::test_ai_error_handling_and_bounded_retries[429-429-GEMINI_QUOTA_EXCEEDED-1]
+PASSED tests/test_ia.py::test_ai_error_handling_and_bounded_retries[503-503-GEMINI_UNAVAILABLE-2]
+PASSED tests/test_ia.py::test_ai_permissions_and_channel_control
+PASSED tests/test_ia.py::test_ai_accept_triggers_duplicate_reconcile_and_reject_does_not
+PASSED tests/test_ia.py::test_ai_modify_and_reject_and_concurrency
+PASSED tests/test_ia.py::test_migration_007_rollback_and_protection
+PASSED tests/test_indicadores.py::test_indicators_aggregations_times_pauses_multiple_orders_and_filters
+PASSED tests/test_indicadores.py::test_overdue_evaluation_concurrency_and_scheduler_no_duplicates
+PASSED tests/test_indicadores.py::test_lifespan_scheduler_runs_without_opening_panel
+PASSED tests/test_indicadores.py::test_migration_011_rollback_and_reapply
+PASSED tests/test_indicadores.py::test_cli_cron_job_evaluates_overdue
+PASSED tests/test_informacion_validacion.py::test_information_request_is_private_and_accepts_only_one_owner_reply
+PASSED tests/test_informacion_validacion.py::test_owner_validation_survives_reopening_and_does_not_change_state
+PASSED tests/test_operacion_cuadrillas.py::test_full_squad_lifecycle_pauses_evidences_and_web_visibility
+PASSED tests/test_operacion_cuadrillas.py::test_evidence_storage_failure_and_concurrent_acceptance
+PASSED tests/test_operacion_cuadrillas.py::test_migration_009_rollback_and_protection
+PASSED tests/test_operacion_cuadrillas.py::test_activity_evidence_idempotency_and_failure_recovery
+PASSED tests/test_operacion_cuadrillas.py::test_migration_012_rollback_and_reapply
+PASSED tests/test_operacion_cuadrillas.py::test_cors_preflight_allows_idempotency_key
+PASSED tests/test_ordenes.py::test_create_order_derives_priority_and_assigns_compatible_squad
+PASSED tests/test_ordenes.py::test_reject_order_without_report_invalid_date_and_incompatible_squads
+PASSED tests/test_ordenes.py::test_mobile_squad_contract_and_permissions
+PASSED tests/test_ordenes.py::test_concurrency_and_migration_008_rollback
+PASSED tests/test_parametrizacion.py::test_migration_004_down_and_up_preserves_prior_accounts
+PASSED tests/test_parametrizacion.py::test_parametrization_requires_active_web_admin
+PASSED tests/test_parametrizacion.py::test_catalogs_crud_activation_conflicts_and_audit
+PASSED tests/test_parametrizacion.py::test_cuadrillas_areas_capacidades_and_member_rules
+PASSED tests/test_parametrizacion.py::test_audit_failure_rolls_back_parametrization_mutation
+PASSED tests/test_parametrizacion.py::test_nonexistent_record_returns_404
+PASSED tests/test_registration.py::test_public_registration_normalizes_and_hashes
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes0]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes1]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes2]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes3]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes4]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes5]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes6]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes7]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes8]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes9]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes10]
+PASSED tests/test_registration.py::test_invalid_input_rejected_without_secrets[changes11]
+PASSED tests/test_registration.py::test_missing_and_malformed_payload_do_not_leak_input
+PASSED tests/test_registration.py::test_controlled_persistence_errors[error0-409-El correo ya est\xe1 registrado.]
+PASSED tests/test_registration.py::test_controlled_persistence_errors[error1-503-El servicio no est\xe1 disponible. Intenta m\xe1s tarde.]
+PASSED tests/test_registration.py::test_hash_uses_random_salt_and_preserves_whitespace
+PASSED tests/test_registration.py::test_postgres_registration_persists_audit_and_duplicate
+PASSED tests/test_registration.py::test_postgres_audit_failure_rolls_back_citizen
+PASSED tests/test_registration.py::test_postgres_concurrent_duplicate_is_atomic
+PASSED tests/test_registration.py::test_postgres_database_constraints
+PASSED tests/test_registration.py::test_production_https_and_cors
+PASSED tests/test_reportes.py::test_migration_005_down_and_up_preserves_prior_tables
+PASSED tests/test_reportes.py::test_create_report_cross_channel_and_photo_only_rules
+PASSED tests/test_reportes.py::test_staff_manual_classification_comments_and_history
+PASSED tests/test_seguimiento_comunicaciones.py::test_migration_reverts_empty_features_without_removing_prior_reports
+PASSED tests/test_seguimiento_comunicaciones.py::test_transition_notifies_owner_once_and_inbox_has_recipient_isolation
+PASSED tests/test_seguimiento_comunicaciones.py::test_reopening_permissions_concurrency_and_history
+PASSED tests/test_sessions.py::test_web_cookie_identity_and_logout
+PASSED tests/test_sessions.py::test_mobile_opaque_token_is_only_stored_as_hash
+PASSED tests/test_sessions.py::test_bad_credentials_inactive_and_unknown_share_response
+PASSED tests/test_sessions.py::test_access_rechecks_expiration_and_active_account[absolute]
+PASSED tests/test_sessions.py::test_access_rechecks_expiration_and_active_account[idle]
+PASSED tests/test_sessions.py::test_access_rechecks_expiration_and_active_account[deactivated]
+PASSED tests/test_sessions.py::test_restricted_roles_require_matching_qa_channel[administrador-allowed0]
+PASSED tests/test_sessions.py::test_restricted_roles_require_matching_qa_channel[funcionario-allowed1]
+PASSED tests/test_sessions.py::test_restricted_roles_require_matching_qa_channel[cuadrilla-allowed2]
+PASSED tests/test_sessions.py::test_browser_origin_and_cookies_are_not_mobile_credentials
+PASSED tests/test_sessions.py::test_replacement_and_late_logout_do_not_close_new_session
+PASSED tests/test_sessions.py::test_concurrent_admissions_leave_only_the_last_session
+PASSED tests/test_sessions.py::test_failed_replacement_rolls_back_previous_revocation
+PASSED tests/test_sessions.py::test_registration_credentials_work_after_migration_without_automatic_session
+PASSED tests/test_sessions.py::test_upgrade_preserves_registration_rows_and_audit
+PASSED tests/test_sessions.py::test_reversal_refuses_to_discard_existing_restricted_accounts
+PASSED tests/test_sessions.py::test_d15_production_web_bff_hmac_and_mobile_attestation_gate
+PASSED tests/test_sessions.py::test_health_endpoint_and_production_db_tls_enforcement
+102 passed, 1 warning in 24.22s

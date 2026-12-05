@@ -1,0 +1,41 @@
+Base e3d1db4 + integración0c29c95 en preparación. Validación local de web/BFF, sin compilar Android.
+$ npm run lint --prefix web
+
+> web@0.0.0 lint
+> oxlint
+
+
+exit=0
+$ npm run build --prefix web
+
+> web@0.0.0 build
+> tsc -b && vite build
+
+vite v8.4.0 building client environment for production...
+transforming...
+✓ 45 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.50 kB │ gzip:   0.31 kB
+dist/assets/index-s3XDcItx.css   13.13 kB │ gzip:   3.37 kB
+dist/assets/index-DyLoh1lE.js   367.75 kB │ gzip: 100.76 kB
+
+✓ built in 65ms
+
+exit=0
+$ node --test web/tests/bff.test.mjs
+✔ BFF strips forged headers, signs method+path HMAC, and preserves __Host- cookie (17.148583ms)
+✔ Same-origin Render BFF streams >5 MiB payloads, binds query string in HMAC, and proxies binary responses (13.482833ms)
+✔ Render health probe reaches API without Origin and fails safely when API is down (2.817708ms)
+✔ Static server confines files to dist even when a sibling shares its prefix (3.191833ms)
+✔ Android proxy preserves proof headers, target query and body while stripping web-only trust headers (1.720875ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 79.012041
+
+exit=0

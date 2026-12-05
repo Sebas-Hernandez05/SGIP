@@ -1,0 +1,32 @@
+02/12/2026 · Verificación real de Render
+Workspace My Workspace tea-dc894o6k1f9s73817na0 confirmado por el responsable.
+Servicio srv-dc89daijnfac73e7mar0, sgip-web-api, región Oregon, plan free.
+Fuente publicada e3d1db4577730f08703657c60740f3967cb10945, autoDeploy off.
+Último deploy verificado dep-dc89ore8bjmc73csvieg: live.
+URL https://sgip-web-api.onrender.com
+
+HTTPS comprobado desde urllib con contexto SSL predeterminado, verificación
+obligatoria de certificado y hostname, sin omitir controles TLS.
+GET / ->200 text/html; GET /api/v1/salud ->200 application/json.
+GET /api/v1/sesiones/actual con origen autorizado y sin cookie ->401.
+GET /api/v1/sesiones/actual con origen ajeno ->403.
+El HMAC del BFF y los orígenes se configuraron de forma privada por conector.
+
+DATABASE_URL del rol dedicado sgip_api, claves dedicadas de Storage/Gemini y
+configuraciones no sensibles cargadas mediante el conector oficial. Sus valores
+están fuera de esta evidencia. El plan del servicio se mantuvo free.
+La consulta create_web_service no admitía configurar healthCheckPath. El servicio
+actual usa comprobación TCP del proveedor; el Blueprint versionado declara
+/api/v1/salud y la ruta HTTP fue comprobada externamente. Al administrar el
+servicio por Dashboard/Blueprint, conciliar ese valor con la configuración versionada.
+
+La rama remota aún termina en el SHA aprobado. La integración posterior con013 y
+el endurecimiento D15 permanecen locales, pendientes de nueva huella/aprobación.
+La CA anterior del entorno apunta a /etc/secrets/supabase-ca.crt. Para el próximo
+SHA aprobado, establecer PGSSLROOTCERT=backend/certificates/supabase-ca-2021.crt;
+el supervisor resuelve la ruta absoluta antes de iniciar la API.
+
+Esta evidencia acredita web, salud, HTTPS y rechazos sin credenciales. El login
+completo con PostgreSQL, las fotos y la revisión IA desde la web deben ejecutarse
+cuando la CA y la nueva versión estén activas. Las pruebas de proveedores y de
+PostgreSQL desde el cliente local se registran por separado.

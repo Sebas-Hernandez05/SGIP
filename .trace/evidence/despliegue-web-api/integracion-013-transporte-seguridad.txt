@@ -1,0 +1,7 @@
+Comando local de transporte: node work/qa-prod/probe_mobile_forwarding.mjs
+Transporte BFF nativo: dispositivo, timestamp, nonce, firma PoP, Authorization y path/query conservados. Cabeceras QA/HMAC web retiradas. Exit0.
+Prueba HTTP local de transporte con valores ficticios. No acredita atestación física, APK ni validación de cadena.
+
+Revisión de diff preparado del merge013. Escaneo limitado de patrones PEM privados, GitHub tokens, Gemini keys y Supabase secret keys.
+Coincidencias de esos patrones: 0
+El escaneo por patrones complementa la revisión humana y omite valores de credenciales en su salida.

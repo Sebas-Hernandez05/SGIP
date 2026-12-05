@@ -1,0 +1,10 @@
+Python 3.13.18, PostgreSQL 16.16 nativo.
+Integración exclusivamente local. APP_ENV=production; borde HTTPS simulado por X-Forwarded-Proto en loopback. TLS externo de Render/Supabase y servicios externos pendientes.
+Base9704b42 más cambios locales de despliegue.
+12 migraciones aplicadas en PostgreSQL16.16 nativo vacío.
+Supervisor: estáticos React y salud API sin Origin retornan200.
+Registro real201 y duplicado409 a través de BFF/API/PostgreSQL.
+Login administrativo201, cookie __Host segura y cuentas200 mediante firma HMAC BFF.
+Denegaciones verificadas: sin sesión401, ciudadano en administración403, origen ajeno/cabeceras falsas403, canal móvil restringido403.
+Auditoría de alta persistida en la base temporal.
+SIGTERM retiró API y servidor web. Resultado exit0.

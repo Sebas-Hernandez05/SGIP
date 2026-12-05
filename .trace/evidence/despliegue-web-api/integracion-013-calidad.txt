@@ -1,0 +1,44 @@
+Integración local e3d1db4 + 0c29c95 en preparación · 02/12/2026
+Python 3.13.18, cryptography 51.0.0, PostgreSQL 16.16 nativo.
+
+Backend: 109 aprobadas, cero omitidas, 23,56 s. Una advertencia Starlette/httpx.
+Scripts: 22 aprobadas, cero omitidas, 21,077 s. Incluye 8 del migrador, 3 del supervisor y la
+preservación de cuenta/sesión al pasar 001–012 a 013, revertir y reaplicar.
+Web: lint, tipos/build y 5 pruebas BFF/servidor aprobados, salida 0.
+Transporte nativo: cabeceras de dispositivo, timestamp, nonce, PoP y Authorization,
+path/query y cuerpo conservados por el proxy. Cabeceras QA/HMAC web retiradas.
+
+Las bases fueron clústeres nativos vacíos desechables exclusivos. Se detuvieron
+al terminar. No se aplicó migración remota ni se ejecutó una compilación Android.
+Ninguna de estas pruebas acredita una APK, atestación física ni TLS externo.
+La prueba backend de atestación usa un verificador sustituido para cubrir el
+ciclo de sesión, PoP, repetición y revocación. El coordinador endureció la validación interna de ruta con PolicyBuilder/Store
+(PyCA cryptography), política CA, tiempo y profundidad, y retiró la reutilización
+de la CRL vencida si falla su actualización. Se revisaron los seis casos nuevos
+de ruta válida y rechazos de CA, key usage, profundidad, expiración y caché CRL,
+aprobados dentro de las 109 pruebas. Endpoints y cabeceras del contrato conservados.
+
+Revisión defensiva del cambio: la raíz exacta se coteja con la lista oficial antes
+de crear Store; la biblioteca valida la ruta y se exige igualdad con la cadena
+presentada. La extensión confiable se restringe a la clave hoja para el protocolo
+actual y las cadenas que no cumplan esa restricción se rechazan. Esta restricción
+requiere revalidación con la cadena original del dispositivo y la APK firmada.
+Los seis casos de ruta ejercitan certificados sintéticos estándares; no acreditan
+la decodificación completa de una KeyDescription real ni la atestación física.
+La guía Android exige confiar en la primera extensión encontrada desde la raíz.
+La restricción de hoja conserva una condición más estricta cuya compatibilidad
+física queda pendiente. La corrección requiere una nueva huella y aprobación.
+Esta revisión prepara el cambio y conserva pendiente el despliegue D15.
+
+Fuentes primarias consultadas el 02/12/2026:
+https://cryptography.io/en/latest/x509/verification/
+La documentación web consultada corresponde a latest. Las pruebas ejecutadas
+usaron la versión fijada cryptography 51.0.0.
+https://developer.android.com/privacy-and-security/security-key-attestation
+
+Escaneo limitado del diff preparado: cero patrones de claves privadas PEM,
+tokens GitHub, claves Gemini o Supabase secret. Valores ficticios de pruebas
+identificados como tales. El escaneo complementa la revisión del coordinador.
+Evidencias integracion-013-backend-qa.txt, integracion-013-scripts-qa.txt,
+integracion-013-web.txt, integracion-013-transporte-seguridad.txt y
+integracion-013-datos.txt conservadas en esta carpeta.
